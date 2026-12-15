@@ -649,3 +649,20 @@ input,select,textarea,.btns button,.monthnav button,.fbtn,.more,.mine,.bprim,.ch
 /* estados y etiquetas */
 .st{font-family:var(--sans)}
 .chip,.type{font-family:var(--mono)}
+
+/* entradas de retén (Mi espacio → Variables) */
+.retbox{background:var(--surface3);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0 4px}
+.retbox .rhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.retbox #rtog{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);font:600 .88rem var(--sans);cursor:pointer}
+.retbox #rtog[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.retbox label{display:block;font-size:.8rem;color:var(--muted);margin-top:8px}
+.retbox input,.retbox select{display:block;width:100%;margin-top:4px;min-height:42px;padding:0 10px}
+.retbox .rtwo{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
+.retbox .rres{margin:10px 0 0;font-size:.88rem;line-height:1.45}
+.retbox .lnk{border:0;background:none;color:var(--pri);text-decoration:underline;font:inherit;padding:0;cursor:pointer}
+.rcard{margin-top:14px}
+.rcard h3 .meta{font:500 .8rem var(--sans)}
+.rcard h3{flex-wrap:wrap;justify-content:flex-start;gap:4px 10px}
+.rcard .atab{min-width:0;font-size:.8rem}
+.rcard .atab th,.rcard .atab td{padding:6px 4px}
+.rcard .atab td:nth-child(2){white-space:normal;word-break:break-word}
