@@ -903,15 +903,16 @@ function autoDay(m,d){const we=isWE(m,d)||isFest(m,d),o={};
    - llamada si es sábado, domingo o festivo, o si el día anterior no cubrías a esa misma persona;
    - horas extra: 0,75 h en laborable; en sábado, domingo o festivo, todas las horas trabajadas. */
 const retWE=(m,d)=>isWE(m,d)||isFest(m,d);
+const retKm=()=>+store.get('varkm',0)||0; /* km ida y vuelta de cada entrada en finde o festivo */
 const normP=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function retPrev(m,d){if(d>1)return (vget(m)[d-1]||{}).ret;
   if(m>0)return (vget(m-1)[dim(m-1)]||{}).ret; return (store.get('var'+(YEAR-1)+'-11',{})[31]||{}).ret}
 function retAuto(m,d,r){const we=retWE(m,d),p=retPrev(m,d),same=!!(p&&r.por&&normP(p.por)===normP(r.por));
   const h=+r.h||8, tb=turnMult(m,d);
-  return {llam:we||!same?1:0,he175:we?h:0.75,turno:h>=12?tb*1.5:tb,tb,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
+  return {llam:we||!same?1:0,he175:we?h:0.75,turno:h>=12?tb*1.5:tb,tb,dieta:we?1:0,km:we?retKm():0,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
 function retRecalc(m){const run=mm=>{const X=vget(mm);let ch=false;
     for(let d=1;d<=dim(mm);d++){const e=X[d];if(!e||!e.ret||e.ret.man)continue;const a=retAuto(mm,d,e.ret);
-      if((e.llam||0)!==a.llam||e.he175!==a.he175||e.turno!==a.turno){if(a.llam)e.llam=a.llam;else delete e.llam;e.he175=a.he175;e.turno=a.turno;ch=true}}
+      if(['llam','he175','turno','dieta','km'].some(k=>(e[k]||0)!==a[k])){['llam','he175','turno','dieta','km'].forEach(k=>{if(a[k])e[k]=a[k];else delete e[k]});ch=true}}
     if(ch)store.set('var'+YEAR+'-'+mm,X)};
   run(m);if(m<11)run(m+1)}
 function variablesView(){
@@ -967,7 +968,8 @@ function sheet(){
    ${r?`<div class="rtwo"><label>Por quién<input id="rpor" list="retpl" maxlength="60" autocomplete="off" value="${esc(r.por||'')}" placeholder="Nombre del compañero"></label>
    <label>Turno que cubres<select id="rt">${['M','T','N'].map(x=>`<option value="${x}" ${r.t===x?'selected':''}>${LEG[x]}</option>`).join('')}</select></label></div>
    <label>Horas trabajadas<input id="rh" type="number" inputmode="decimal" min="0.5" max="24" step="0.5" value="${+r.h||8}"></label><datalist id="retpl"></datalist>
-   <p class="rres"><b>${a.llam?'Cuenta como llamada':'No cuenta como llamada'}</b>: ${esc(a.why)}.<br>Horas extra: <b>${fmt(a.he175)} h</b> ${we?'(festivo o fin de semana: todas las horas)':'(laborable: 0,75 h)'}.<br>Turnos cerrados: <b>${fmt(a.turno)}</b> (${a.tb===1?'laborable: 1':a.tb===2?'fin de semana: 2':'festivo entre semana: 3'}${a.turno!==a.tb?', ×1,5 por 12 h':''}).</p>
+   <p class="rres"><b>${a.llam?'Cuenta como llamada':'No cuenta como llamada'}</b>: ${esc(a.why)}.<br>Horas extra: <b>${fmt(a.he175)} h</b> ${we?'(festivo o fin de semana: todas las horas)':'(laborable: 0,75 h)'}.<br>Turnos cerrados: <b>${fmt(a.turno)}</b> (${a.tb===1?'laborable: 1':a.tb===2?'fin de semana: 2':'festivo entre semana: 3'}${a.turno!==a.tb?', ×1,5 por 12 h':''}).${we?`<br>Dieta: <b>1</b> · Kilometraje: <b>${a.km} km</b>${a.km?'':' (pon abajo tus km)'}.`:''}</p>
+   ${we?`<label>Km ida y vuelta (se usa en todas tus entradas de fin de semana y festivo)<input id="rkm" type="number" inputmode="numeric" min="0" max="999" step="1" value="${retKm()||''}" placeholder="Ej.: 40"></label>`:''}
    ${r.man?`<p class="rres">Has cambiado la llamada, las horas extra o los turnos a mano. <button id="rrc" class="lnk">Volver al cálculo automático</button></p>`:''}`
    :'<p class="meta" style="margin:6px 0 0">Si te han llamado este día, márcalo: se apuntan solas la llamada y las horas extra.</p>'}</div>`:'';
   box.innerHTML=`<div class="vback"></div><div class="editor dsheet vsheet" role="dialog" aria-label="Variables del día"><div class="grab"></div><button class="x" aria-label="Cerrar">×</button><strong>${DN[new Date(YEAR,vm,vd).getDay()]} ${vd} de ${MESES[vm]}</strong> <span class="meta">· ${LEG[c||'_']}</span>
@@ -980,11 +982,12 @@ function sheet(){
   box.querySelector('.x').onclick=()=>{vd=null;vScroll=0;variablesView()};
   box.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const x=DCON.find(y=>y.k===b.dataset.k);const o={...(vget(vm)[vd]||{})};
     let val=(o[x.k]||0)+(b.dataset.a==='+'?x.step:-x.step);val=Math.max(0,Math.min(x.max,Math.round(val*4)/4));if(val)o[x.k]=val;else delete o[x.k];
-    if(o.ret&&(x.k==='llam'||x.k==='he175'||x.k==='turno'))o.ret={...o.ret,man:true};save(o)});
+    if(o.ret&&['llam','he175','turno','dieta','km'].includes(x.k))o.ret={...o.ret,man:true};save(o)});
+  if($('#rkm'))$('#rkm').onchange=ev=>{const k=Math.max(0,Math.min(999,Math.round(+ev.target.value||0)));store.set('varkm',k);for(let mm=0;mm<12;mm++)retRecalc(mm);variablesView()};
   const cur=()=>({...(vget(vm)[vd]||{})});
   const setRet=p=>{const o=cur();o.ret={...o.ret,...p};save(o)};
   if($('#rtog'))$('#rtog').onclick=()=>{const o=cur();
-    if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada, sus horas extra y sus turnos.'))return;delete o.ret;delete o.llam;delete o.he175;delete o.turno}
+    if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada, horas extra, turnos, dieta y km.'))return;['ret','llam','he175','turno','dieta','km'].forEach(k=>delete o[k])}
     else{const t=[...'MTN'].find(x=>x===c)||'M';o.ret={por:'',t,h:8}}
     save(o)};
   if($('#rpor'))$('#rpor').onchange=ev=>setRet({por:ev.target.value.trim()});
