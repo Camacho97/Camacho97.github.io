@@ -737,10 +737,13 @@ function allRet(){const L=[];for(const y of [YEAR-1,YEAR,YEAR+1])for(let m=0;m<1
 function nomUnits(m){
   const py=m>0?YEAR:YEAR-1,pm=m>0?m-1:11,t={},n={},add=(k,v)=>{if(typeof v!=='number')return;t[k]=(t[k]||0)+v;if(v)n[k]=(n[k]||0)+1};
   const C=withYear(py,()=>({D:veff(pm,true),sug:sugeridas(pm)}))||{D:rawY(py,pm),sug:{}};
-  for(const d in C.D){const e=C.D[d];for(const k in e){if(k==='nota'||k==='ret'||(e.ret&&RETK.includes(k)))continue;add(k,e[k])}}
+  const SHIFT=['turno','noct'],cur=veff(m,true),cs=sugeridas(m);
+  /* turnos y nocturnas: del mes anterior; plus de retén y lo demás: del mismo mes */
+  for(const d in C.D){const e=C.D[d];for(const k of SHIFT){if(e.ret||!(k in e))continue;add(k,e[k])}}
+  for(const d in cur){const e=cur[d];for(const k in e){if(k==='nota'||k==='ret'||SHIFT.includes(k)||(e.ret&&RETK.includes(k)))continue;add(k,e[k])}}
   const cob=YEAR+'-'+m,ap=[],pend=[];
   for(const x of allRet()){const st=parteOf(x.r);if(st==='a'&&x.r.cobro===cob){ap.push(x);RETK.forEach(k=>add(k,x.e[k]||0))}else if(st!=='a')pend.push(x)}
-  const s=C.sug||{},sug={turno:s.turno||0,noct:s.noct||0,rl:s.rl||0,rf:s.rf||0,efic:m===9?1:0,extra:[1,4,7,10].includes(m)?1:0};
+  const s=C.sug||{},sug={turno:s.turno||0,noct:s.noct||0,rl:cs.rl||0,rf:cs.rf||0,efic:m===9?1:0,extra:[1,4,7,10].includes(m)?1:0};
   return {t,n,sug,py,pm,ap,pend}}
 function nomMes(m){try{const P={...PRICES0,...store.get('prices',{})};const N=nomUnits(m);const U={...N.sug,...store.get('nom'+YEAR+'-'+m,{}),...N.t};return calcNomina(m,P,U)}catch(e){return null}}
 function netoMes(m){const r=nomMes(m);return r?r.neto:0}
@@ -811,7 +814,7 @@ function nominaView(){
   const DT=NU;
   const U={...sug,...saved,...DT.t};
   const PEN=NU.pend.filter(x=>x.y*12+x.m<YEAR*12+nm), nPH=PEN.filter(x=>parteOf(x.r)==='h').length;
-  const srcH=`<p class="meta nsrc">Se cobran aquí: turnos, nocturnas y retenes de <b>${MESES[NU.pm].toLowerCase()} ${NU.py}</b>${NU.ap.length?` y <b>${NU.ap.length}</b> entrada${NU.ap.length>1?'s':''} de retén con parte aprobado`:''}.${PEN.length?` <span class="npend">${PEN.length} entrada${PEN.length>1?'s':''} de retén sin aprobar (${nPH} esperando aprobación) no suma${PEN.length>1?'n':''} todavía.</span>`:''}</p>`;
+  const srcH=`<p class="meta nsrc">Se cobran aquí: turnos y nocturnas de <b>${MESES[NU.pm].toLowerCase()} ${NU.py}</b>, plus de retén de <b>${MESES[nm].toLowerCase()}</b>${NU.ap.length?` y <b>${NU.ap.length}</b> entrada${NU.ap.length>1?'s':''} de retén con parte aprobado`:''}.${PEN.length?` <span class="npend">${PEN.length} entrada${PEN.length>1?'s':''} de retén sin aprobar (${nPH} esperando aprobación) no suma${PEN.length>1?'n':''} todavía.</span>`:''}</p>`;
   const r=calcNomina(nm,P,U);
   const VAR=CONCEPTOS.filter(c=>!c[2]);
   const vrow=(k,l,hint)=>`<div class="vrow"><div class="nm">${l}<div class="sub">${n2(P[k])} € × ud.${DT.n[k]?` · de Variables (${DT.n[k]} d.)`:hint}</div></div><input data-u="${k}" type="number" inputmode="decimal" step="any" min="0" value="${U[k]??0}" aria-label="${l}, unidades" ${DT.n[k]?'disabled':''}><div class="amt ${r.L[k]?'':'zero'}">${n2(r.L[k])} €</div></div>`;
