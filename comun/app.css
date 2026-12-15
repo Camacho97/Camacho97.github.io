@@ -366,6 +366,7 @@ input,select,textarea{background:var(--surface2);border:1px solid var(--line);bo
 .pill{background:var(--surface);border-color:var(--line);border-radius:999px}
 .monthnav strong{font:600 1.15rem var(--disp)}
 .monthnav button{width:44px;padding:0}
+.monthnav button:disabled{opacity:.35;cursor:default}
 /* colores de turno (suaves) */
 .c-M{--hb:var(--cMb);--hf:var(--cMf)}.c-T{--hb:var(--cTb);--hf:var(--cTf)}.c-N{--hb:var(--cNb);--hf:var(--cNf)}.c-R{--hb:var(--cRb);--hf:var(--cRf)}
 .c-I{--hb:var(--cIb);--hf:var(--cIf)}.c-C{--hb:var(--cCb);--hf:var(--cCf)}.c-F{--hb:var(--cFb);--hf:var(--cFf)}.c-V,.c-P{--hb:var(--cVb);--hf:var(--cVf)}.c-_{--hb:var(--c_b);--hf:var(--c_f)}

@@ -1,6 +1,6 @@
 {
- "name": "Cambios y vacaciones",
- "short_name": "Cambios",
+ "name": "Turnos",
+ "short_name": "Turnos",
  "description": "Cuadrante de los 7 turnos, cambios de turno, vacaciones y avisos",
  "lang": "es",
  "id": "./",

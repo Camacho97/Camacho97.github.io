@@ -1,7 +1,7 @@
 /* Código común de las tres apps. Cada index.html define window.APP = 'planta' | 'cambios' | 'personal'. */
 const APPS={
   planta:  {tabs:['planta','admin'],def:'planta',tv:[],notif:['plpend','planta'],adm:['plpend','cuentas','planta','permisos']},
-  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['cuad','camb'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','chist','permisos']},
+  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad','camb'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','chist','permisos']},
   personal:{tabs:['turnos','variables','nomina'],def:'turnos',tv:['mes','anio'],notif:[],adm:[]}
 };
 const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
@@ -10,7 +10,7 @@ const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
 (function(){
   const S=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const L=[['planta','Planta','Equipos, válvulas, croquis y teléfonos',S('<path d="M3 20V9l6 3V9l6 3V5h3v15z"/><path d="M3 20h18"/>')],
-    ['cambios','Cambios y vacaciones','Los 7 turnos, cambios y vacaciones',S('<path d="M7 7h11l-3-3M17 17H6l3 3"/>')],
+    ['cambios','Turnos','Tu mes, los 7 turnos, cambios y vacaciones',S('<path d="M7 7h11l-3-3M17 17H6l3 3"/>')],
     ['personal','Mi espacio','Tu turno, variables y nómina',S('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5"/>')]];
   const r=document.querySelector('.ab-r');if(!r)return;
   const b=document.createElement('button');b.type='button';b.className='icb';b.id='apps';b.setAttribute('aria-label','Cambiar de app');b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');
@@ -108,8 +108,18 @@ function festList(){const out=[];for(let m=0;m<12;m++)for(let d=1;d<=dim(m);d++)
 function toggleFest(m,d){const k=m+'-'+d,nac=festNac(YEAR)[k];
   if(isFest(m,d)){if(nac)festOv[k]=false;else delete festOv[k]}else{if(nac)delete festOv[k];else festOv[k]='Festivo local'}
   store.set(fkey(),festOv)}
-function setYear(y){YEAR=y;store.set('year',y);edits=store.get('edits'+YEAR,{});festOv=store.get(fkey(),{});
+function ponerAnio(y){YEAR=y;store.set('year',y);edits=store.get('edits'+YEAR,{});festOv=store.get(fkey(),{});const ys=$('#ysel');if(ys)ys.value=String(y)}
+function setYear(y){ponerAnio(y);
   const n=new Date(),cm=n.getFullYear()===YEAR?n.getMonth():0;mon=cm;nm=cm;vm=cm;sel=null;vd=null;go(tab)}
+/* Flechas de mes de todos los calendarios: de diciembre pasa a enero del año siguiente y de enero a
+   diciembre del anterior, dentro de los años que tiene la app. Devuelve la función para moverse (para deslizar). */
+function navMes(get,set,pinta){
+  const ir=d=>{let m=get()+d,y=YEAR;if(m>11){m=0;y++}else if(m<0){m=11;y--}
+    if(!YEARS.includes(y))return;const cambia=y!==YEAR;if(cambia)ponerAnio(y);set(m);pinta(cambia)};
+  const pv=$('#pv'),nx=$('#nx');
+  if(pv){pv.onclick=()=>ir(-1);pv.disabled=get()===0&&YEAR===YEARS[0]}
+  if(nx){nx.onclick=()=>ir(1);nx.disabled=get()===11&&YEAR===YEARS[YEARS.length-1]}
+  return ir}
 async function copyText(txt,btn,box){let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(e){}
   if(ok){const t=btn.textContent;btn.textContent='Copiado ✓';setTimeout(()=>btn.textContent=t,1800);if(box)box.innerHTML='';return}
   if(box){box.innerHTML='<div class="copybox"><p class="note">Tu navegador no deja copiar automáticamente. Selecciona todo el texto y cópialo.</p><textarea readonly></textarea></div>';const ta=box.querySelector('textarea');ta.value=txt;ta.focus();ta.select()}}
@@ -392,7 +402,8 @@ function turnosView(){
   <div class="week">${wk.map((w,i)=>`<div class="wd c-${w.c||'_'} ${i===0&&isY?'now':''} ${w.f?'fest':''}"><small>${DS[new Date(YEAR,w.m,w.d).getDay()]} ${w.d}</small><i>${w.c||'L'}${w.c2?`<sup>${w.c2}</sup>`:''}</i></div>`).join('')}</div>`;
   const teams=`<div class="teams" role="tablist" aria-label="Turno">${[1,2,3,4,5,6,7].map(t=>`<button data-t="${t}" aria-selected="${t===VIEW}">${t}${t===TEAM?'<small>tuyo</small>':''}</button>`).join('')}</div>
   ${VIEW!==TEAM?`<div class="banner" style="margin:0 0 10px">Estás viendo el turno ${VIEW}. Solo lectura: tus cambios y variables siguen en el turno ${TEAM}. <button class="mine" id="mine">Este es mi turno</button></div>`:''}`;
-  v.innerHTML=teams+(tview==='cuad'||tview==='camb'?'':hoy)+`<div class="seg" style="margin-top:14px"><button data-v="mes" aria-selected="${tview==='mes'}">Mes</button><button data-v="cuad" aria-selected="${tview==='cuad'}">Los 7 turnos</button><button data-v="anio" aria-selected="${tview==='anio'}">Año</button><button data-v="camb" aria-selected="${tview==='camb'}">Cambios${pendN()?` (${pendN()})`:''}</button></div><div id="tv"></div>`;
+  /* en Turnos la pantalla del mes es solo el calendario; la tarjeta de hoy queda en Mi espacio */
+  v.innerHTML=teams+(tview==='cuad'||tview==='camb'||APP==='cambios'?'':hoy)+`<div class="seg" style="margin-top:14px"><button data-v="mes" aria-selected="${tview==='mes'}">Mes</button><button data-v="cuad" aria-selected="${tview==='cuad'}">Los 7 turnos</button><button data-v="anio" aria-selected="${tview==='anio'}">Año</button><button data-v="camb" aria-selected="${tview==='camb'}">Cambios${pendN()?` (${pendN()})`:''}</button></div><div id="tv"></div>`;
   v.querySelectorAll('.seg button').forEach(b=>{if(!A.tv.includes(b.dataset.v))b.remove();else b.onclick=()=>{tview=b.dataset.v;turnosView()}});
   v.querySelectorAll('.teams button').forEach(b=>b.onclick=()=>{VIEW=+b.dataset.t;$('#ed')&&($('#ed').innerHTML='');turnosView()});
   if($('#mine'))$('#mine').onclick=()=>{TEAM=VIEW;store.set('team',TEAM);regDone=false;regUser();turnosView()};
@@ -423,8 +434,8 @@ function mesView(){
    <div class="card"><h3>Vista anual ${YEAR}</h3><div class="ygrid">${MESES.map((x,i)=>`<button data-m="${i}" aria-current="${i===mon}">${x[0].toUpperCase()+x.slice(1,3)}<b>${Math.round(monthHours(i))}h</b></button>`).join('')}</div></div></div></div>
   <p class="note">Toca un día para cambiarlo (cambio de turno, vacaciones, permiso) o marcarlo como festivo, y desliza para cambiar de mes. Los cambios a mano llevan un punto, los festivos un borde azul y los cambios de turno autorizados un borde verde.</p>`;
   t.querySelectorAll('.ygrid button').forEach(b=>b.onclick=()=>{mon=+b.dataset.m;sel=null;mesView()});
-  let sx=null;const cal=t.querySelector('.cal');cal.ontouchstart=e=>{sx=e.touches[0].clientX};cal.ontouchend=e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>60){mon=(mon+(dx<0?1:11))%12;mesView()}};
-  $('#pv').onclick=()=>{mon=(mon+11)%12;sel=null;mesView()};$('#nx').onclick=()=>{mon=(mon+1)%12;sel=null;mesView()};
+  const irMes=navMes(()=>mon,m=>{mon=m;sel=null},cambia=>cambia?turnosView():mesView());
+  let sx=null;const cal=t.querySelector('.cal');cal.ontouchstart=e=>{sx=e.touches[0].clientX};cal.ontouchend=e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>60)irMes(dx<0?1:-1)};
   t.querySelectorAll('.day[data-d]').forEach(b=>b.onclick=()=>{if(!other())editor(+b.dataset.d)});
 }
 let second=false;
@@ -454,7 +465,7 @@ function cuadView(){
   <div class="cuad"><table><thead><tr><th>Día</th>${[1,2,3,4,5,6,7].map(x=>`<th class="${x===TEAM?'me':''}">T${x}</th>`).join('')}<th class="who">M · T · N</th></tr></thead><tbody>${rows}</tbody></table></div>
   <p class="note">Tu turno (T${TEAM}) va resaltado e incluye tus cambios. La última columna dice qué turno entra de mañana, tarde y noche, para buscar con quién cambiar. Los días de formación de los demás turnos no están en el cuadrante.</p><div id="cmes"></div>`;
   cambiosMes();
-  $('#pv').onclick=()=>{mon=(mon+11)%12;cuadView()};$('#nx').onclick=()=>{mon=(mon+1)%12;cuadView()};
+  navMes(()=>mon,m=>{mon=m},cambia=>cambia?turnosView():cuadView());
 }
 /* ============ CAMBIOS DE TURNO (compartidos) ============ */
 /* cambios/{uid} {items:{id:{f,de,a,con,ct,dv,a2,mo,team,t}}}: cada persona escribe solo el suyo.
@@ -735,7 +746,7 @@ function nominaView(){
   <div id="anb"></div><div id="set"></div>
   <p class="note">Base de cotización: ${n2(r.bcc)} €. Estimación con las fórmulas de tu hoja RESUMEN. Turnos, nocturnas y retenes se sugieren desde tu calendario (un retén en sábado, domingo o festivo marcado en Turnos cuenta como retén festivo). Horas extra, llamadas y complementos los introduces tú.</p>`;
   nomIntroWire();
-  $('#pv').onclick=()=>{nm=(nm+11)%12;nominaView()};$('#nx').onclick=()=>{nm=(nm+1)%12;nominaView()};
+  navMes(()=>nm,m=>{nm=m},()=>nominaView());
   v.querySelectorAll('details.grp').forEach(d=>d.ontoggle=()=>{openG[d.dataset.g]=d.open});
   v.querySelectorAll('input[data-u]').forEach(i=>i.onchange=()=>{const s=store.get(key,{});s[i.dataset.u]=parseFloat(i.value)||0;store.set(key,s);nominaView()});
   $('#gv').onclick=()=>{vm=nm;go('variables')};
@@ -816,7 +827,7 @@ function variablesView(){
   <div class="vcal">${cells}</div>
   <div class="vleg">${VICO.map(g=>`<span><span class="vi">${g.svg}</span>${g.l}</span>`).join('')}<span><span class="vi">${VNOTE}</span>Nota</span></div><div id="dsh"></div>
   <p class="note">Toca un día del calendario y apunta lo que se debe cobrar con los botones − y +. Las unidades de cada concepto se suman solas en la pestaña Nómina. "Rellenar" pone turnos cerrados (1 en laborable, 2 en sábado o domingo, 3 en festivo entre semana), nocturnas (8 h en noche) y retenes según tu calendario, sin tocar los días que ya tienen datos.</p>`;
-  $('#pv').onclick=()=>{vm=(vm+11)%12;vd=null;vconfirm=false;variablesView()};$('#nx').onclick=()=>{vm=(vm+1)%12;vd=null;vconfirm=false;variablesView()};
+  navMes(()=>vm,m=>{vm=m;vd=null;vconfirm=false},()=>variablesView());
   $('#gn').onclick=()=>{nm=vm;go('nomina')};
   $('#cpv').onclick=()=>{const X=vget(vm),DW=['dom','lun','mar','mié','jue','vie','sáb'];
     const L=[['Fecha','Día','Turno','Festivo',...DCON.map(x=>x.l+(x.u?' ('+x.u+')':'')),'Nota'].join('\t')];
