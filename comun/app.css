@@ -588,3 +588,8 @@ body.noscroll{overflow:hidden}
 .seg.seg-scroll button{flex:1 0 auto;white-space:nowrap;padding-inline:12px}
 .st.espjefe{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .st.preaprobado{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--pri,var(--accent))}
+
+/* Correos de aviso */
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mrow .meta{overflow-wrap:anywhere}
+.mailbtn{display:block;margin-top:8px;text-align:center;padding:10px;border-radius:9px;border:1px solid var(--accent);color:var(--pri,var(--accent));text-decoration:none;font-weight:600}

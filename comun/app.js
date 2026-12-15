@@ -1,7 +1,7 @@
 /* Código común de las tres apps. Cada index.html define window.APP = 'planta' | 'cambios' | 'personal'. */
 const APPS={
   planta:  {tabs:['planta','admin'],def:'planta',tv:[],notif:['plpend','planta'],adm:['plpend','cuentas','planta','permisos']},
-  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','chist','permisos']},
+  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','correos','chist','permisos']},
   personal:{tabs:['turnos','variables','nomina'],def:'turnos',tv:['mes','anio'],notif:[],adm:[]}
 };
 const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
@@ -474,7 +474,24 @@ const CH={},AP={};let isAdmin=false,chSub=false,chMsg='';
 const CODES=['M','T','N','R','I','C','V','P','_'];
 const cname=c=>c==='_'?'Libre':LEG[c]||c;
 /* estados: espera (falta que acepte el compañero) → pendiente (falta el administrador) → aprobado | rechazado */
-const ACC={},REL={},AVI={},AUS={},APA={};let apCache=null;
+const ACC={},REL={},AVI={},AUS={},APA={},CFG={};let apCache=null;
+/* ---- Correos de aviso: la lista la gestiona el admin en cfg/correos {items:[{n,e}]} (solo la leen usuarios con cuenta, no va en GitHub).
+   Al enviar una solicitud se abre el correo del propio usuario con destinatario, asunto y texto ya escritos. ---- */
+const mailList=()=>Array.isArray(CFG.correos)?CFG.correos.filter(x=>x&&x.e):[];
+let mailUrl='';
+function mailSel(){const L=mailList();if(!L.length)return isAdmin?'<div class="meta">Para avisar por correo, añade direcciones en Administración → Correos de aviso.</div>':'';
+  const last=store.get('mailto','');
+  return `<label>Avisar por correo a<select id="mto"><option value="">No enviar correo</option>${L.map((x,i)=>`<option value="${i}" ${String(i)===last?'selected':''}>${esc(x.n||x.e)}${x.n?' · '+esc(x.e):''}</option>`).join('')}${L.length>1?`<option value="all" ${last==='all'?'selected':''}>Todos</option>`:''}</select></label>`}
+function mailBtn(){if(!mailUrl)return '';const u=mailUrl;mailUrl='';return `<a class="mailbtn" href="${esc(u)}">Si no se ha abierto el correo, pulsa aquí</a>`}
+const fLarga=f=>{const[y,m,d]=f.split('-').map(Number);return `${['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][new Date(y,m-1,d).getDay()]} ${d} de ${MESES[m-1].toLowerCase()} de ${y}`};
+const turnoTxt=c=>({M:'turno de mañana',T:'turno de tarde',N:'turno de noche',R:'retén',I:'jornada intensiva',C:'compensación',F:'formación',V:'vacaciones',P:'permiso','_':'libre'})[c]||c;
+/* lee la elección del desplegable antes de guardar; después de guardar, abre el correo */
+function mailPick(){const s=$('#mto');if(!s||!s.value)return null;store.set('mailto',s.value);const L=mailList();
+  const to=(s.value==='all'?L:[L[+s.value]]).filter(Boolean).map(x=>x.e).join(',');return to||null}
+async function mailOpen(to,subject,lines){if(!to)return;let nm='';try{const me=(await names([cloud.uid]))[cloud.uid];nm=me&&me.name||''}catch(e){}
+  const body=['Buenas,','',...lines.filter(Boolean),'','Saludos,',nm||null,`Turno ${TEAM}${PUESTO?' · '+PUESTO:''}`].filter(x=>x!==null).join('\n');
+  mailUrl=`mailto:${to.split(',').map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  try{location.href=mailUrl}catch(e){}}
 const STL={espera:'Espera compañero',espjefe:'Espera jefe de equipo',preaprobado:'Preaprobado',pendiente:'Pendiente',aprobado:'Autorizado',rechazado:'Rechazado'};
 const accOf=(u,id)=>{const r=CH[u]&&CH[u][id];return r&&r.cu?(ACC[r.cu]&&ACC[r.cu][u+'|'+id])||null:null};
 function stOf(u,id){const a=AP[u]&&AP[u][id];if(a&&a.e)return a.e;const r=CH[u]&&CH[u][id];
@@ -499,7 +516,7 @@ function subCambios(){if(chSub||!cloud.db)return;chSub=true;
   const rer=()=>{apCache=null;updBell();if(tab==='turnos'&&!$('#chf')&&!($('#ed')&&$('#ed').innerHTML))turnosView();softRender()};
   const sub=(col,obj,field)=>{try{cloud.db.collection(col).onSnapshot(s=>{for(const k in obj)delete obj[k];s.docs.forEach(d=>{const v=d.data();obj[d.id]=v&&v[field]||{}});rer()},()=>{})}catch(e){}};
   sub('acept',ACC,'d');sub('aprobpl',APL,'d');
-  try{cloud.db.collection('propl').onSnapshot(s=>{for(const k in PRO)delete PRO[k];s.docs.forEach(d=>{PRO[d.id]=d.data()||{}});refreshPro()},()=>{})}catch(e){}sub('avisos',AVI,'items');sub('ausencias',AUS,'items');sub('aprobaus',APA,'d');
+  try{cloud.db.collection('propl').onSnapshot(s=>{for(const k in PRO)delete PRO[k];s.docs.forEach(d=>{PRO[d.id]=d.data()||{}});refreshPro()},()=>{})}catch(e){}sub('avisos',AVI,'items');sub('ausencias',AUS,'items');sub('aprobaus',APA,'d');sub('cfg',CFG,'items');
   $('#bell').hidden=false;
   try{cloud.db.collection('cambios').onSnapshot(s=>{for(const k in CH)delete CH[k];s.docs.forEach(d=>{const v=d.data();CH[d.id]=v&&v.items||{}});rer()},()=>{})}catch(e){}
   try{cloud.db.collection('aprob').onSnapshot(s=>{for(const k in AP)delete AP[k];s.docs.forEach(d=>{const v=d.data();AP[d.id]=v&&v.d||{}});rer()},()=>{})}catch(e){}
@@ -540,8 +557,9 @@ async function cambView(){
     <label class="ck"><input type="checkbox" id="cdv"> Incluye devolución otro día</label>
     <div class="two" id="cdvb" hidden><label>Día de devolución<input type="date" id="cdf" min="${td}"></label><label>Ese día haré<select id="ca2">${opt('M')}</select></label></div>
     <label>Motivo (opcional)<textarea id="cmo" rows="2" maxlength="300"></textarea></label>
+    ${mailSel()}
     <button class="go" type="submit">Enviar solicitud</button>
-    <div class="msg" id="cmsg">${esc(chMsg)}</div>
+    <div class="msg" id="cmsg">${esc(chMsg)}</div>${mailBtn()}
   </form>
   <div id="cpidb"></div>
   <h2>Contador con compañeros</h2><div id="cdeb" class="box"></div>
@@ -563,9 +581,15 @@ async function cambView(){
     if($('#cdv').checked&&$('#cdf').value){r.dv=$('#cdf').value;r.a2=$('#ca2').value;const[y2,m2,d2]=r.dv.split('-').map(Number);if(y2===YEAR)r.de2=code(m2-1,d2)||'_'}
     const mo=$('#cmo').value.trim();if(mo)r.mo=mo;
     const id='c'+Date.now().toString(36);const items={...(CH[cloud.uid]||{}),[id]:r};
-    $('#chf button.go').disabled=true;
-    try{await cloud.db.doc('cambios/'+cloud.uid).set({items});CH[cloud.uid]=items;apCache=null;chMsg=r.cu?'Solicitud enviada. Ahora tu compañero tiene que aceptarla.':'Solicitud enviada. Queda pendiente de autorizar.'}
+    $('#chf button.go').disabled=true;const to=mailPick();let ok=false;
+    try{await cloud.db.doc('cambios/'+cloud.uid).set({items});CH[cloud.uid]=items;apCache=null;ok=true;chMsg=r.cu?'Solicitud enviada. Ahora tu compañero tiene que aceptarla.':'Solicitud enviada. Queda pendiente de autorizar.'}
     catch(err){chMsg='No se pudo enviar: necesitas permiso de colaborador en esta app. Pídeselo al administrador.'}
+    if(ok&&to){let pn=r.con||'';if(r.cu){const N=await names([r.cu]);pn=N[r.cu]&&N[r.cu].name||'mi compañero'}const con=pn?`${pn}${r.ct?` (turno ${r.ct})`:''}`:'';
+      await mailOpen(to,`Solicitud de cambio de turno · ${fdate(r.f)}`,[
+        `Solicito un cambio de turno para el ${fLarga(r.f)}.`,
+        con&&r.de?`Ese día yo haré ${turnoTxt(r.a)} y ${con} hará ${turnoTxt(r.de)}.`:con?`Ese día yo haré ${turnoTxt(r.a)}; el cambio es con ${con}.`:`Ese día haré ${turnoTxt(r.a)}${r.de?` en lugar de ${turnoTxt(r.de)}`:''}.`,
+        r.dv?`Como devolución, el ${fLarga(r.dv)} yo haré ${turnoTxt(r.a2)}${con&&r.de2?` y ${con} hará ${turnoTxt(r.de2)}`:''}.`:'',
+        r.mo?`Motivo: ${r.mo}`:''])}
     cambView()};
   await fillReqs(t,cambView);
 }
@@ -869,6 +893,15 @@ function sheet(){
 
 /* ============ ADMINISTRACIÓN ============ */
 let roleCache={},roleT=0;
+function fillMails(msg){const b=$('#mails');if(!b)return;const L=mailList();
+  b.innerHTML=`${L.map((x,i)=>`<div class="mrow"><div style="min-width:0"><div class="nm">${esc(x.n||'(sin nombre)')}</div><div class="meta">${esc(x.e)}</div></div><button data-mdel="${i}">Quitar</button></div>`).join('')||'<div class="meta">Aún no hay correos. Añade los de los jefes de turno, supervisión, RR. HH.…</div>'}
+  <form class="chf" id="mf" style="margin-top:10px;border:0;padding:0"><div class="two"><label>Nombre o cargo<input id="mn" maxlength="60" placeholder="Jefe de turno 3"></label><label>Correo<input id="me" type="email" required maxlength="120" placeholder="nombre@empresa.com"></label></div>
+  <button class="go" type="submit">Añadir correo</button><div class="msg">${esc(msg||'')}</div></form>`;
+  const save=async(items,ok)=>{try{await cloud.db.doc('cfg/correos').set({items});CFG.correos=items;fillMails(ok)}catch(e){fillMails('No se pudo guardar.')}};
+  $('#mf').onsubmit=e=>{e.preventDefault();const em=$('#me').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return;
+    if(mailList().some(x=>x.e.toLowerCase()===em.toLowerCase())){fillMails('Ese correo ya está en la lista.');return}
+    save([...mailList(),{n:$('#mn').value.trim(),e:em}],'Correo añadido.')};
+  b.querySelectorAll('[data-mdel]').forEach(x=>x.onclick=()=>{const L2=mailList().slice();L2.splice(+x.dataset.mdel,1);save(L2,'Correo quitado.')})}
 async function adminView(){
   const v=$('#view');$('#title').textContent='Administración';$('#sub').textContent='';
   if(!isAdmin){v.innerHTML='<div class="empty"><b>Comprobando permisos…</b>Esta pestaña solo está disponible para administradores.</div>';return}
@@ -880,6 +913,8 @@ async function adminView(){
   <h2>Usuarios activos (${uids.length})</h2><div class="box" id="ulist"><div class="pad meta">Cargando…</div></div>
   <div class="btns"><button id="rrol">Actualizar roles</button></div>
   <p class="note">Aparece aquí cada persona que ha entrado, con su turno, su puesto y su último acceso.</p>
+  <h2>Correos de aviso</h2><div class="box"><div class="pad" id="mails"></div></div>
+  <p class="note">Al pedir un cambio, vacaciones, un permiso o el artículo 13, cada persona elige a cuál de estos correos avisar y se le abre su correo con el mensaje ya escrito. La lista solo la ven usuarios con cuenta.</p>
   <h2>Planta</h2><div class="box"><div class="pad"><div class="meta">${Object.keys(imgMap).length} imágenes de croquis enlazadas. Las imágenes y los datos de planta se cargan desde la pestaña Planta.</div>
    </div></div>
   <h2>Historial de cambios</h2><div id="chist" class="chlist"></div>
@@ -890,7 +925,8 @@ async function adminView(){
   if($('#bpw'))$('#bpw').onclick=()=>{$('#pwb').innerHTML=`<form class="chf" id="pwf" style="margin-top:8px;border:0;padding:0"><label>Nueva contraseña (mínimo 10 caracteres)<input type="password" id="pw1" minlength="10" required autocomplete="new-password"></label><label>Repítela<input type="password" id="pw2" required autocomplete="new-password"></label><button class="go" type="submit">Guardar contraseña</button><div class="msg" id="pwm"></div></form>`;
     $('#pwf').onsubmit=async e=>{e.preventDefault();const m=$('#pwm');if($('#pw1').value!==$('#pw2').value){m.textContent='No coinciden.';return}
       m.textContent='Guardando…';try{await rewrap($('#pw1').value);m.textContent='Contraseña cambiada. Comunícasela a quien deba entrar; quien la tenía recordada en su dispositivo sigue entrando hasta que pulse Bloquear.'}catch(err){m.textContent='No se pudo guardar.'}}};
-  {const keys=['pills','cpend','plpend','cuentas','usuarios','planta','chist','permisos'];let g=0;[...v.children].forEach(n=>{if(n.tagName==='H2')g++;if(!A.adm.includes(keys[g]))n.remove()})}
+  {const keys=['pills','cpend','plpend','cuentas','usuarios','correos','planta','chist','permisos'];let g=0;[...v.children].forEach(n=>{if(n.tagName==='H2')g++;if(!A.adm.includes(keys[g]))n.remove()})}
+  if($('#mails'))fillMails();
   if($('#rrol'))$('#rrol').onclick=()=>{roleT=0;adminView()};
   fillPl();NUBE.usersUI($('#nubeUsers'));
   await fillReqs(v,adminView);
@@ -964,11 +1000,11 @@ async function ausView(ev,tipo,msg){
       <label>Día<input type="date" id="aud" required min="${T}" value="${T}"></label>
       <label>Turno<select id="aut"></select></label><div class="meta" id="a13h"></div>
       <label>Motivo (opcional)<textarea id="aum" rows="2" maxlength="300"></textarea></label>
-      <button class="go" type="submit">Enviar al jefe de equipo</button><div class="msg">${esc(msg)}</div></form>`
+      ${mailSel()}<button class="go" type="submit">Enviar al jefe de equipo</button><div class="msg">${esc(msg)}</div>${mailBtn()}</form>`
     :`<form class="chf" id="auf" style="margin-top:12px"><b>${tipo==='V'?'Pedir vacaciones':'Pedir un permiso'}</b>
       <div class="two"><label>Desde<input type="date" id="aud" required value="${T}"></label><label>Hasta<input type="date" id="auh" required value="${T}"></label></div>
       <label>${tipo==='P'?'Tipo de permiso o motivo':'Motivo (opcional)'}<textarea id="aum" rows="2" maxlength="300" ${tipo==='P'?'placeholder="Asuntos propios, médico, matrimonio, mudanza…"':''}></textarea></label>
-      <button class="go" type="submit">Enviar a autorizar</button><div class="msg">${esc(msg)}</div></form>`;
+      ${mailSel()}<button class="go" type="submit">Enviar a autorizar</button><div class="msg">${esc(msg)}</div>${mailBtn()}</form>`;
   const word=tipo==='V'?'vacaciones':tipo==='P'?'permisos':'días por el artículo 13';
   const ok=all.filter(x=>ausSt(x.u,x.id)==='aprobado'&&(x.r.hasta||x.r.desde)>=T).sort((a,b)=>a.r.desde.localeCompare(b.r.desde));
   ev.innerHTML=form
@@ -985,8 +1021,12 @@ async function ausView(ev,tipo,msg){
     if(!d||!h||h<d){eMsg='Revisa las fechas.';equipoView();return}
     const r={tipo,desde:d,hasta:h,mo:$('#aum').value.trim(),team:TEAM,pu:PUESTO,t:Date.now()};
     if(a13){r.turno=$('#aut').value;if(!a13Turnos(d).includes(r.turno)){eMsg='Ese turno no se puede pedir ese día: de lunes a viernes, solo mañana o tarde.';equipoView();return}}
-    const it={...(AUS[me]||{})};it[(a13?'a':'v')+Date.now().toString(36)]=r;
-    try{await saveOwn('ausencias',AUS,it,80);eMsg=a13?(jefe?'Solicitud enviada. Como eres jefe de equipo, pasa directamente a autorizar.':'Solicitud enviada. Ahora la tiene que preaprobar el jefe de equipo de tu turno.'):'Solicitud enviada. Queda pendiente de autorizar.'}
+    const it={...(AUS[me]||{})};it[(a13?'a':'v')+Date.now().toString(36)]=r;const to=mailPick();
+    const dias=Math.round((new Date(h+'T12:00')-new Date(d+'T12:00'))/864e5)+1,cuando=d===h?`para el ${fLarga(d)}`:`del ${fLarga(d)} al ${fLarga(h)} (${dias} días)`;
+    const mail=()=>to&&mailOpen(to,a13?`Solicitud de artículo 13 · ${fdate(d)}`:`Solicitud de ${tipo==='V'?'vacaciones':'permiso'} · ${fdate(d)}${d!==h?' – '+fdate(h):''}`,
+      a13?[`Solicito un día por el artículo 13 el ${fLarga(d)}, en ${turnoTxt(r.turno)}.`,r.mo?`Motivo: ${r.mo}`:'']
+         :[`Solicito ${tipo==='V'?'vacaciones':'permiso'} ${cuando}.`,r.mo?`Motivo: ${r.mo}`:'']);
+    try{await saveOwn('ausencias',AUS,it,80);await mail();eMsg=a13?(jefe?'Solicitud enviada. Como eres jefe de equipo, pasa directamente a autorizar.':'Solicitud enviada. Ahora la tiene que preaprobar el jefe de equipo de tu turno.'):'Solicitud enviada. Queda pendiente de autorizar.'}
     catch(err){eMsg='No se pudo enviar: necesitas permiso de colaborador.'}document.activeElement&&document.activeElement.blur();equipoView()};
   ev.querySelectorAll('[data-acn]').forEach(b=>b.onclick=async()=>{const it={...(AUS[me]||{})};delete it[b.dataset.acn];try{await saveOwn('ausencias',AUS,it)}catch(e){}equipoView()});
   ev.querySelectorAll('[data-aa]').forEach(b=>b.onclick=async()=>{const[u,id,e]=b.dataset.aa.split('|');const d={...(APA[u]||{}),[id]:{e,por:me,t:Date.now()}};
