@@ -514,14 +514,13 @@ const STL={espera:'Espera compañero',espjefe:'Espera jefe de equipo',preaprobad
 const accOf=(u,id)=>{const r=CH[u]&&CH[u][id];return r&&r.cu?(ACC[r.cu]&&ACC[r.cu][u+'|'+id])||null:null};
 function stOf(u,id){const a=AP[u]&&AP[u][id];if(a&&a.e)return a.e;const r=CH[u]&&CH[u][id];
   if(r&&r.cu){const c=accOf(u,id);if(!c)return 'espera';if(c.e==='no')return 'rechazado'}return 'pendiente'}
-/* Artículo 13: lo pide el trabajador → lo preaprueba el jefe de equipo de su turno (se guarda en acept/<jefe> como 'a13|uid|id') → lo autoriza un administrador */
-/* Jefe de equipo: no basta con elegir el puesto en el perfil; un administrador lo confirma (cfg/jefes {items:{uid:turno}}).
-   Si cambia de turno, hay que volver a confirmarlo. */
+/* Artículo 13: lo pide el trabajador → lo preaprueba un jefe de equipo (se guarda en acept/<jefe> como 'a13|uid|id') → lo autoriza un administrador */
+/* Jefe de equipo: no pertenece a ningún turno, lo es de todos. No basta con elegir el puesto en el perfil:
+   un administrador lo confirma (cfg/jefes {items:{uid:true}}). */
 const JEFE='Jefe de Equipo';
-const jefeOk=u=>!!(US[u]&&US[u].puesto===JEFE&&CFG.jefes&&CFG.jefes[u]&&+CFG.jefes[u]===+US[u].team);
-const soyJefe=()=>PUESTO===JEFE&&!!(CFG.jefes&&+CFG.jefes[cloud.uid]===+TEAM);
-const isJefeDe=(uid,team)=>jefeOk(uid)&&+US[uid].team===+team;
-function preOf(u,id){const r=AUS[u]&&AUS[u][id];if(!r)return null;for(const j in ACC){const p=ACC[j]&&ACC[j]['a13|'+u+'|'+id];if(p&&isJefeDe(j,r.team))return {...p,por:j}}return null}
+const jefeOk=u=>!!(US[u]&&US[u].puesto===JEFE&&CFG.jefes&&CFG.jefes[u]);
+const soyJefe=()=>PUESTO===JEFE&&!!(CFG.jefes&&CFG.jefes[cloud.uid]);
+function preOf(u,id){const r=AUS[u]&&AUS[u][id];if(!r)return null;for(const j in ACC){if(j===u)continue;const p=ACC[j]&&ACC[j]['a13|'+u+'|'+id];if(p&&jefeOk(j))return {...p,por:j}}return null}
 function ausSt(u,id){const a=APA[u]&&APA[u][id];if(a&&a.e)return a.e;const r=AUS[u]&&AUS[u][id];
   if(r&&r.tipo==='A'&&!jefeOk(u)){const p=preOf(u,id);return !p?'espjefe':p.e==='no'?'rechazado':'preaprobado'}return 'pendiente'}
 /* pendiente de que decida un administrador */
@@ -985,10 +984,10 @@ async function fillUsers(){if(!$('#ulist'))return;if(ulBusy){ulAgain=true;return
   const roleOf=u=>{if(u===cloud.uid)return 'admin';const r=roleCache[u];if(!r)return '';return r.includes('editor')?'admin':r.includes('contributor')?'colaborador':r.includes('viewer')?'lector':''};
   const fmtT=t=>{if(!t)return '';const d=new Date(t);return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})};
   const rows=uids.sort((a,b)=>(US[a].team||0)-(US[b].team||0)).map(u=>{const p=P[u]||{},rl=roleOf(u);
-    return `<div class="urow"><img alt="" src="${esc(p.avatarUrl||'')}"><div style="min-width:0"><div class="nm">${esc(p.name||'Compañero')}${u===cloud.uid?' (tú)':''}</div><div class="meta">Turno ${esc(US[u].team||'?')}${US[u].puesto?' · '+esc(US[u].puesto):''} · último acceso ${fmtT(US[u].t)}</div>${US[u].puesto===JEFE?(jefeOk(u)?`<div class="meta jf">Jefe de equipo confirmado · <button type="button" class="lnk" data-jefe="${esc(u)}|0">Quitar</button></div>`:`<div class="meta jf" style="color:var(--warn)">Pide ser jefe de equipo del turno ${esc(US[u].team||'?')} · <button type="button" class="ok" data-jefe="${esc(u)}|1">Confirmar</button></div>`):''}</div>${rl?`<span class="rl ${rl==='admin'?'adm':''}">${rl==='admin'?'Administrador':rl==='colaborador'?'Colaborador':'Lector'}</span>`:''}</div>`}).join('');
+    return `<div class="urow"><img alt="" src="${esc(p.avatarUrl||'')}"><div style="min-width:0"><div class="nm">${esc(p.name||'Compañero')}${u===cloud.uid?' (tú)':''}</div><div class="meta">${US[u].puesto===JEFE?'Jefe de Equipo':`Turno ${esc(US[u].team||'?')}${US[u].puesto?' · '+esc(US[u].puesto):''}`} · último acceso ${fmtT(US[u].t)}</div>${US[u].puesto===JEFE?(jefeOk(u)?`<div class="meta jf">Jefe de equipo confirmado · <button type="button" class="lnk" data-jefe="${esc(u)}|0">Quitar</button></div>`:`<div class="meta jf" style="color:var(--warn)">Pide ser jefe de equipo ·<button type="button" class="ok" data-jefe="${esc(u)}|1">Confirmar</button></div>`):''}</div>${rl?`<span class="rl ${rl==='admin'?'adm':''}">${rl==='admin'?'Administrador':rl==='colaborador'?'Colaborador':'Lector'}</span>`:''}</div>`}).join('');
   const html=rows||'<div class="pad meta">Aún no ha entrado nadie más.</div>';const u2=$('#ulist');if(u2&&u2.innerHTML!==html)u2.innerHTML=html;
   if(u2)u2.onclick=async e=>{const b=e.target.closest('[data-jefe]');if(!b)return;const[u,on]=b.dataset.jefe.split('|');const items={...(CFG.jefes||{})};
-    if(on==='1')items[u]=+US[u].team;else delete items[u];b.disabled=true;
+    if(on==='1')items[u]=true;else delete items[u];b.disabled=true;
     try{await cloud.db.doc('cfg/jefes').set({items});CFG.jefes=items}catch(err){b.insertAdjacentText('afterend',' No se pudo guardar.');return}apCache=null;updBell();fillUsers()}}
   finally{ulBusy=false;if(ulAgain){ulAgain=false;fillUsers()}}
 }
@@ -1025,7 +1024,7 @@ async function equipoView(){
   const me=cloud.uid,jefe=soyJefe();
   const cnt=k=>{if(k==='avisos')return 0;if(k==='camb')return pendN();const t=AUSV[k];let n=0;
     for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id];if((r.tipo||'V')!==t)continue;const st=ausSt(u,id);
-      if(isAdmin&&ausAdm(u,id))n++;else if(t==='A'&&jefe&&st==='espjefe'&&u!==me&&+r.team===+TEAM)n++}return n};
+      if(isAdmin&&ausAdm(u,id))n++;else if(t==='A'&&jefe&&st==='espjefe'&&u!==me)n++}return n};
   const B=[['avisos','Avisos'],['camb','Cambios'],['vac','Vacaciones'],['perm','Permisos'],['a13','Art. 13']];
   v.innerHTML=`<div class="seg seg-scroll" role="tablist">${B.map(([k,l])=>{const n=cnt(k);return `<button data-e="${k}" aria-selected="${eview===k}">${l}${n?` (${n})`:''}</button>`}).join('')}</div>${PUESTO===JEFE&&!jefe?'<p class="note" style="color:var(--warn)">Tu puesto de jefe de equipo está pendiente de que lo confirme un administrador. Hasta entonces no puedes preaprobar el artículo 13 ni publicar avisos.</p>':''}<div id="ev"></div>`;
   v.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{eview=b.dataset.e;equipoView()});
@@ -1045,7 +1044,7 @@ async function equipoView(){
   }
 }
 /* Vacaciones, Permisos y Artículo 13: las tres se guardan en 'ausencias' (tipo V, P o A) y las autoriza un administrador.
-   El Art. 13 además lo tiene que preaprobar antes el jefe de equipo del turno de quien lo pide. */
+   El Art. 13 además lo tiene que preaprobar antes un jefe de equipo (los jefes lo son de todos los turnos). */
 async function ausView(ev,tipo,msg){
   const me=cloud.uid,a13=tipo==='A',jefe=soyJefe(),T=today();
   const all=[];for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id];if((r.tipo||'V')===tipo)all.push({u,id,r})}all.sort((a,b)=>(b.r.t||0)-(a.r.t||0));
@@ -1073,11 +1072,11 @@ async function ausView(ev,tipo,msg){
   const word=tipo==='V'?'vacaciones':tipo==='P'?'permisos':'días por el artículo 13';
   const ok=all.filter(x=>ausSt(x.u,x.id)==='aprobado'&&(x.r.hasta||x.r.desde)>=T).sort((a,b)=>a.r.desde.localeCompare(b.r.desde));
   ev.innerHTML=form
-    +(a13&&jefe?`<h2>Pendientes de preaprobar · turno ${TEAM}</h2><div class="chlist">${list(all.filter(x=>x.u!==me&&+x.r.team===+TEAM&&ausSt(x.u,x.id)==='espjefe'),'jefe','No hay solicitudes de tu turno pendientes.')}</div>`:'')
+    +(a13&&jefe?`<h2>Pendientes de preaprobar</h2><div class="chlist">${list(all.filter(x=>x.u!==me&&ausSt(x.u,x.id)==='espjefe'),'jefe','No hay solicitudes pendientes de preaprobar.')}</div>`:'')
     +(isAdmin?`<h2>Pendientes de autorizar</h2><div class="chlist">${list(all.filter(x=>ausAdm(x.u,x.id)),'admin',a13?'No hay solicitudes preaprobadas pendientes.':'No hay solicitudes pendientes.')}</div>`:'')
     +`<h2>Mis solicitudes</h2><div class="chlist">${list(all.filter(x=>x.u===me),'mine',`No has pedido ${word}.`)}</div>
     <h2>${a13?'Artículo 13 autorizados del equipo':tipo==='V'?'Vacaciones autorizadas del equipo':'Permisos autorizados del equipo'}</h2><div class="chlist">${list(ok,'ver','No hay nada próximo.')}</div>
-    <p class="note">${a13?'Se pide sobre el turno que tienes ese día en tu calendario: de lunes a viernes, mañana o tarde (las noches no); el fin de semana, cualquier turno. En intensivas, retenes y días libres no se puede. Primero lo preaprueba el jefe de equipo de tu turno y después lo autoriza un administrador. Cuando se autoriza, ese turno sale en tu calendario.':`${tipo==='V'?'Las vacaciones solo se pueden pedir en días de jornada intensiva de tu calendario. ':''}Cuando se autoriza, los días salen en tu calendario como ${tipo} (${tipo==='V'?'vacaciones':'permiso'}).`}</p>`;
+    <p class="note">${a13?'Se pide sobre el turno que tienes ese día en tu calendario: de lunes a viernes, mañana o tarde (las noches no); el fin de semana, cualquier turno. En intensivas, retenes y días libres no se puede. Primero lo preaprueba un jefe de equipo y después lo autoriza un administrador. Cuando se autoriza, ese turno sale en tu calendario.':`${tipo==='V'?'Las vacaciones solo se pueden pedir en días de jornada intensiva de tu calendario. ':''}Cuando se autoriza, los días salen en tu calendario como ${tipo} (${tipo==='V'?'vacaciones':'permiso'}).`}</p>`;
   const sb=$('#auf button[type="submit"]');
   if(a13){const upd=()=>{const f=$('#aud').value,er=f?a13Err(f):'',h=$('#a13h');
       h.textContent=!f?'':er||`Tu turno ese día: ${LEG[myShift(f)]}. Pedirás el artículo 13 en ese turno.`;h.style.color=er?'var(--bad)':'';sb.disabled=!f||!!er};
@@ -1095,7 +1094,7 @@ async function ausView(ev,tipo,msg){
     const mail=()=>to&&mailOpen(to,a13?`Solicitud de artículo 13 · ${fdate(d)}`:`Solicitud de ${tipo==='V'?'vacaciones':'permiso'} · ${fdate(d)}${d!==h?' – '+fdate(h):''}`,
       a13?[`Solicito un día por el artículo 13 el ${fLarga(d)}, en ${turnoTxt(r.turno)}.`,r.mo?`Motivo: ${r.mo}`:'']
          :[`Solicito ${tipo==='V'?'vacaciones':'permiso'} ${cuando}.`,r.mo?`Motivo: ${r.mo}`:'']);
-    try{await saveOwn('ausencias',AUS,it,80);await mail();eMsg=a13?(jefe?'Solicitud enviada. Como eres jefe de equipo, pasa directamente a autorizar.':'Solicitud enviada. Ahora la tiene que preaprobar el jefe de equipo de tu turno.'):'Solicitud enviada. Queda pendiente de autorizar.'}
+    try{await saveOwn('ausencias',AUS,it,80);await mail();eMsg=a13?(jefe?'Solicitud enviada. Como eres jefe de equipo, pasa directamente a autorizar.':'Solicitud enviada. Ahora la tiene que preaprobar un jefe de equipo.'):'Solicitud enviada. Queda pendiente de autorizar.'}
     catch(err){eMsg='No se pudo enviar: necesitas permiso de colaborador.'}document.activeElement&&document.activeElement.blur();equipoView()};
   ev.querySelectorAll('[data-acn]').forEach(b=>b.onclick=async()=>{const it={...(AUS[me]||{})};delete it[b.dataset.acn];try{await saveOwn('ausencias',AUS,it)}catch(e){}equipoView()});
   ev.querySelectorAll('[data-aa]').forEach(b=>b.onclick=async()=>{const[u,id,e]=b.dataset.aa.split('|');const d={...(APA[u]||{}),[id]:{e,por:me,t:Date.now()}};
@@ -1115,9 +1114,9 @@ function notifs(){const me=cloud.uid,L=[];if(!me)return L;
     if(u===me&&a&&a.t)L.push({t:a.t,who:a.por,txt:`${a.e==='aprobado'?'ha autorizado':'ha rechazado'} ${qu} del ${fdate(r.desde)}`,go:'aus',ev});
     if(r.tipo==='A'){const p=preOf(u,id);
       if(u===me&&p&&!a)L.push({t:p.t,who:p.por,txt:`${p.e==='no'?'ha rechazado':'ha preaprobado'} tu artículo 13 del ${fdate(r.desde)}`,go:'aus',ev});
-      if(u!==me&&soyJefe()&&+r.team===+TEAM&&ausSt(u,id)==='espjefe')L.push({t:r.t,who:u,txt:`pide preaprobar el artículo 13 del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
+      if(u!==me&&soyJefe()&&ausSt(u,id)==='espjefe')L.push({t:r.t,who:u,txt:`pide preaprobar el artículo 13 del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
     if(isAdmin&&!a&&ausAdm(u,id))L.push({t:r.tipo==='A'&&preOf(u,id)?preOf(u,id).t:r.t,who:u,txt:`pide ${r.tipo==='A'?'el artículo 13':r.tipo==='P'?'un permiso':'vacaciones'} del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
-  if(isAdmin)for(const u in US)if(US[u].puesto===JEFE&&!jefeOk(u))L.push({t:US[u].t,who:u,txt:`pide ser jefe de equipo del turno ${US[u].team||'?'}`,go:'jefe',act:1});
+  if(isAdmin)for(const u in US)if(US[u].puesto===JEFE&&!jefeOk(u))L.push({t:US[u].t,who:u,txt:'pide ser jefe de equipo',go:'jefe',act:1});
   for(const u in AVI)for(const id in AVI[u]){if(u===me)continue;const r=AVI[u][id];L.push({t:r.t,who:u,txt:`ha publicado un aviso${r.pri==='urgente'?' urgente':''}: ${r.tit}`,go:'avisos'})}
   for(const u in PRO){const ids=PRO[u].ids||{};for(const id in ids){const a=APL[u]&&APL[u][id],it=PROD[u]&&PROD[u][id],nm=it?' ('+it.k+')':'';
     if(isAdmin&&!a)L.push({t:ids[id],who:u,txt:`propone un cambio en Planta${nm}`,go:'plpend',act:1});
@@ -1144,7 +1143,7 @@ async function perfilView(first){
    <label>Tu puesto de trabajo</label><div class="pgrid">${PUESTOS.map(x=>`<button type="button" data-p="${esc(x)}" aria-pressed="${x===pfP}">${esc(x)}</button>`).join('')}</div><div class="meta" id="pfj"></div>
    <button class="go" id="pfok" type="button">${first?'Entrar':'Guardar'}</button><div class="msg" id="pfm"></div><button type="button" id="pfout" style="margin-top:8px">Cerrar sesión</button></div>${first?'<div class="foot">Acceso restringido a personal autorizado</div>':''}</div>`;
   v.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{pfT=+b.dataset.t;v.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-selected',+x.dataset.t===pfT))});
-  const pfj=()=>{const ok=CFG.jefes&&+CFG.jefes[cloud.uid]===+pfT;$('#pfj').textContent=pfP!==JEFE||!A.notif.includes('jefe')?'':ok?'Confirmado como jefe de equipo por un administrador.':'Un administrador tiene que confirmarte como jefe de equipo. Hasta entonces no podrás preaprobar el artículo 13 ni publicar avisos.'};
+  const pfj=()=>{const ok=!!(CFG.jefes&&CFG.jefes[cloud.uid]);$('#pfj').textContent=pfP!==JEFE||!A.notif.includes('jefe')?'':ok?'Confirmado como jefe de equipo por un administrador.':'Un administrador tiene que confirmarte como jefe de equipo. Hasta entonces no podrás preaprobar el artículo 13 ni publicar avisos.'};
   v.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pfP=b.dataset.p;v.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.p===pfP));pfj()});
   v.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',pfj));pfj();
   $('#pfout').onclick=()=>NUBE.logout();
