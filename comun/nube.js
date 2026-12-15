@@ -157,7 +157,7 @@
     if(me&&miembro())return true;loginView(target);return false}
 
   /* ---------- administración de cuentas ---------- */
-  async function usersUI(box){if(!box||!sb)return;box.innerHTML='<div class="pad meta">Cargando…</div>';
+  async function usersUI(box,prev){if(!box||!sb)return;box.innerHTML=prev||'<div class="pad meta">Cargando…</div>'; /* se deja lo anterior mientras carga: así no salta la pantalla */
     const {data,error}=await sb.rpc('admin_users');if(error){box.innerHTML=`<div class="pad meta">No se pudo cargar la lista: ${h(error.message)}</div>`;return}
     data.sort((a,b)=>(a.role==='pendiente'?0:1)-(b.role==='pendiente'?0:1)||String(a.name||a.email).localeCompare(String(b.name||b.email),'es'));
     const np=data.filter(u=>u.role==='pendiente').length;

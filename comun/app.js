@@ -385,6 +385,15 @@ const other=()=>tab==='turnos'&&VIEW!==TEAM;
 const raw=(m,d)=>{if(other()){const c=teamCode(VIEW,m,d);return c==='_'?'':c}const k=m+'-'+d;if(edits[k]!==undefined)return String(edits[k]).trim();const ap=apMap()[YEAR+'-'+(m+1)+'-'+d];if(ap!==undefined)return ap==='_'?'':ap;const c=baseCode(m,d);return c==='_'?'':c};
 const code=(m,d)=>raw(m,d)[0]||'';
 const code2=(m,d)=>raw(m,d)[1]||'';
+/* turno que tienes tú en tu calendario un día 'aaaa-mm-dd' (con tus ediciones y los cambios autorizados); '' = libre; null = año sin cuadrante */
+function myShift(f){if(!f)return null;const[y,m,d]=f.split('-').map(Number);if(!YEARS.includes(y)||!m||!d)return null;
+  const sY=YEAR,sE=edits,sF=festOv;
+  try{if(y!==YEAR){YEAR=y;edits=store.get('edits'+y,{});festOv=store.get(fkey(),{})}
+    const e=edits[(m-1)+'-'+d];if(e!==undefined)return String(e).trim()[0]||'';
+    const ap=apMap()[y+'-'+m+'-'+d];if(ap!==undefined)return ap==='_'?'':ap[0];
+    const c=baseCode(m-1,d);return c==='_'?'':c}
+  finally{YEAR=sY;edits=sE;festOv=sF}}
+const shName=c=>c===null?'sin cuadrante':LEG[c||'_'].toLowerCase();
 const dim=m=>new Date(YEAR,m+1,0).getDate();
 function turnosView(){
   if(A.tv.length&&!A.tv.includes(tview))tview=A.tv[0];
@@ -514,13 +523,15 @@ function apMap(){if(apCache)return apCache;const o={},me=cloud.uid;if(!me)return
 function pendN(){let n=0;for(const u in CH)for(const id in CH[u]){const st=stOf(u,id);if(isAdmin&&st==='pendiente')n++;if(st==='espera'&&CH[u][id].cu===cloud.uid)n++}return n}
 function subCambios(){if(chSub||!cloud.db)return;chSub=true;
   const rer=()=>{apCache=null;updBell();if(tab==='turnos'&&!$('#chf')&&!($('#ed')&&$('#ed').innerHTML))turnosView();softRender()};
-  const sub=(col,obj,field)=>{try{cloud.db.collection(col).onSnapshot(s=>{for(const k in obj)delete obj[k];s.docs.forEach(d=>{const v=d.data();obj[d.id]=v&&v[field]||{}});rer()},()=>{})}catch(e){}};
+  /* cada colección se vuelve a leer cada minuto: si no ha cambiado nada, no se redibuja (evita parpadeos y saltos de pantalla) */
+  const SIG={},same=(col,s)=>{let j='';try{j=JSON.stringify(s.docs.map(d=>[d.id,d.data()]))}catch(e){}if(j&&SIG[col]===j)return true;SIG[col]=j;return false};
+  const sub=(col,obj,field)=>{try{cloud.db.collection(col).onSnapshot(s=>{if(same(col,s))return;for(const k in obj)delete obj[k];s.docs.forEach(d=>{const v=d.data();obj[d.id]=v&&v[field]||{}});rer()},()=>{})}catch(e){}};
   sub('acept',ACC,'d');sub('aprobpl',APL,'d');
-  try{cloud.db.collection('propl').onSnapshot(s=>{for(const k in PRO)delete PRO[k];s.docs.forEach(d=>{PRO[d.id]=d.data()||{}});refreshPro()},()=>{})}catch(e){}sub('avisos',AVI,'items');sub('ausencias',AUS,'items');sub('aprobaus',APA,'d');sub('cfg',CFG,'items');
+  try{cloud.db.collection('propl').onSnapshot(s=>{if(same('propl',s))return;for(const k in PRO)delete PRO[k];s.docs.forEach(d=>{PRO[d.id]=d.data()||{}});refreshPro()},()=>{})}catch(e){}sub('avisos',AVI,'items');sub('ausencias',AUS,'items');sub('aprobaus',APA,'d');sub('cfg',CFG,'items');
   $('#bell').hidden=false;
-  try{cloud.db.collection('cambios').onSnapshot(s=>{for(const k in CH)delete CH[k];s.docs.forEach(d=>{const v=d.data();CH[d.id]=v&&v.items||{}});rer()},()=>{})}catch(e){}
-  try{cloud.db.collection('aprob').onSnapshot(s=>{for(const k in AP)delete AP[k];s.docs.forEach(d=>{const v=d.data();AP[d.id]=v&&v.d||{}});rer()},()=>{})}catch(e){}
-  try{cloud.db.collection('usuarios').onSnapshot(s=>{for(const k in US)delete US[k];s.docs.forEach(d=>{US[d.id]=d.data()||{}});regUser();if(tab==='admin'&&!$('#pwf'))adminView()},()=>{regUser()})}catch(e){}
+  try{cloud.db.collection('cambios').onSnapshot(s=>{if(same('cambios',s))return;for(const k in CH)delete CH[k];s.docs.forEach(d=>{const v=d.data();CH[d.id]=v&&v.items||{}});rer()},()=>{})}catch(e){}
+  try{cloud.db.collection('aprob').onSnapshot(s=>{if(same('aprob',s))return;for(const k in AP)delete AP[k];s.docs.forEach(d=>{const v=d.data();AP[d.id]=v&&v.d||{}});rer()},()=>{})}catch(e){}
+  try{cloud.db.collection('usuarios').onSnapshot(s=>{if(same('usuarios',s))return;for(const k in US)delete US[k];s.docs.forEach(d=>{US[d.id]=d.data()||{}});regUser();if(tab==='admin')fillUsers()},()=>{regUser()})}catch(e){}
   setTimeout(regUser,4000);
   cloud.user.canEdit().then(v=>{isAdmin=!!v;const b=document.querySelector('nav [data-tab="admin"]');if(b)b.hidden=!isAdmin;if(tab==='admin')go(isAdmin?'admin':A.def);rer()}).catch(()=>{});
 }
@@ -906,11 +917,13 @@ async function adminView(){
   const v=$('#view');$('#title').textContent='Administración';$('#sub').textContent='';
   if(!isAdmin){v.innerHTML='<div class="empty"><b>Comprobando permisos…</b>Esta pestaña solo está disponible para administradores.</div>';return}
   const uids=Object.keys(US);let pend=0;for(const u in CH)for(const id in CH[u])if(stOf(u,id)==='pendiente')pend++;
-  v.innerHTML=`<div class="pills" style="margin-top:0"><span class="pill"><b>${uids.length}</b> usuarios</span><span class="pill"><b>${pend}</b> cambios pendientes</span><span class="pill"><b>${(()=>{let n=0;for(const u in AUS)for(const id in AUS[u])if(ausAdm(u,id))n++;return n})()}</b> ausencias pendientes</span></div>
+  /* al redibujar se conserva la altura y lo ya cargado, para que la pantalla no salte mientras llegan los datos */
+  const old={ul:$('#ulist')&&$('#ulist').innerHTML,nube:$('#nubeUsers')&&$('#nubeUsers').innerHTML};if(v.offsetHeight)v.style.minHeight=v.offsetHeight+'px';
+  v.innerHTML=`<div class="pills" style="margin-top:0"><span class="pill"><b data-nus>${uids.length}</b> usuarios</span><span class="pill"><b>${pend}</b> cambios pendientes</span><span class="pill"><b>${(()=>{let n=0;for(const u in AUS)for(const id in AUS[u])if(ausAdm(u,id))n++;return n})()}</b> ausencias pendientes</span></div>
   <h2>Cambios de turno pendientes</h2><div id="cpend" class="chlist"></div>
   <h2>Cambios en Planta por validar</h2><div id="plpend" class="chlist"></div>
   <h2>Cuentas y permisos</h2><div class="box" id="nubeUsers"></div>
-  <h2>Usuarios activos (${uids.length})</h2><div class="box" id="ulist"><div class="pad meta">Cargando…</div></div>
+  <h2>Usuarios activos (<span data-nus>${uids.length}</span>)</h2><div class="box" id="ulist"><div class="pad meta">Cargando…</div></div>
   <div class="btns"><button id="rrol">Actualizar roles</button></div>
   <p class="note">Aparece aquí cada persona que ha entrado, con su turno, su puesto y su último acceso.</p>
   <h2>Correos de aviso</h2><div class="box"><div class="pad" id="mails"></div></div>
@@ -926,18 +939,26 @@ async function adminView(){
     $('#pwf').onsubmit=async e=>{e.preventDefault();const m=$('#pwm');if($('#pw1').value!==$('#pw2').value){m.textContent='No coinciden.';return}
       m.textContent='Guardando…';try{await rewrap($('#pw1').value);m.textContent='Contraseña cambiada. Comunícasela a quien deba entrar; quien la tenía recordada en su dispositivo sigue entrando hasta que pulse Bloquear.'}catch(err){m.textContent='No se pudo guardar.'}}};
   {const keys=['pills','cpend','plpend','cuentas','usuarios','correos','planta','chist','permisos'];let g=0;[...v.children].forEach(n=>{if(n.tagName==='H2')g++;if(!A.adm.includes(keys[g]))n.remove()})}
+  if(old.ul&&$('#ulist'))$('#ulist').innerHTML=old.ul;
   if($('#mails'))fillMails();
   if($('#rrol'))$('#rrol').onclick=()=>{roleT=0;adminView()};
-  fillPl();NUBE.usersUI($('#nubeUsers'));
+  fillPl();NUBE.usersUI($('#nubeUsers'),old.nube);
   await fillReqs(v,adminView);
-  if(!$('#ulist'))return;
+  await fillUsers();
+  v.style.minHeight='';
+}
+/* lista de usuarios activos: se rellena sin redibujar el resto de la pestaña */
+let ulBusy=false,ulAgain=false;
+async function fillUsers(){if(!$('#ulist'))return;if(ulBusy){ulAgain=true;return}ulBusy=true;
+  try{const uids=Object.keys(US);document.querySelectorAll('[data-nus]').forEach(x=>x.textContent=uids.length);
   const P=await names(uids);
   if(Date.now()-roleT>60000&&uids.length){roleT=Date.now();try{const r=await cloud.user.profiles(uids.slice(0,32),{roles:true});for(const k in r)if(r[k].roles)roleCache[k]=r[k].roles}catch(e){}}
   const roleOf=u=>{if(u===cloud.uid)return 'admin';const r=roleCache[u];if(!r)return '';return r.includes('editor')?'admin':r.includes('contributor')?'colaborador':r.includes('viewer')?'lector':''};
   const fmtT=t=>{if(!t)return '';const d=new Date(t);return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})};
   const rows=uids.sort((a,b)=>(US[a].team||0)-(US[b].team||0)).map(u=>{const p=P[u]||{},rl=roleOf(u);
     return `<div class="urow"><img alt="" src="${esc(p.avatarUrl||'')}"><div style="min-width:0"><div class="nm">${esc(p.name||'Compañero')}${u===cloud.uid?' (tú)':''}</div><div class="meta">Turno ${esc(US[u].team||'?')}${US[u].puesto?' · '+esc(US[u].puesto):''} · último acceso ${fmtT(US[u].t)}</div></div>${rl?`<span class="rl ${rl==='admin'?'adm':''}">${rl==='admin'?'Administrador':rl==='colaborador'?'Colaborador':'Lector'}</span>`:''}</div>`}).join('');
-  const ul=$('#ulist');if(ul)ul.innerHTML=rows||'<div class="pad meta">Aún no ha entrado nadie más.</div>';
+  const html=rows||'<div class="pad meta">Aún no ha entrado nadie más.</div>';const u2=$('#ulist');if(u2&&u2.innerHTML!==html)u2.innerHTML=html}
+  finally{ulBusy=false;if(ulAgain){ulAgain=false;fillUsers()}}
 }
 
 /* ============ EQUIPO: avisos y ausencias (compartidos) ============ */
@@ -949,8 +970,20 @@ const AUSL={V:'Vacaciones',P:'Permiso',A:'Artículo 13'};
 const AUSV={vac:'V',perm:'P',a13:'A'},VAUS={V:'vac',P:'perm',A:'a13'};
 /* Art. 13: de lunes a viernes mañana o tarde (noches no); sábado y domingo cualquier turno */
 const a13Turnos=f=>{if(!f)return ['M','T'];const[y,m,d]=f.split('-').map(Number);const w=new Date(y,m-1,d).getDay();return w===0||w===6?['M','T','N']:['M','T']};
+/* el Art. 13 se pide sobre el turno que tienes ese día en tu calendario: '' si se puede, o el motivo por el que no */
+function a13Err(f){const c=myShift(f);if(c===null)return 'No hay cuadrante para ese día.';if(a13Turnos(f).includes(c))return '';
+  if(!c)return 'Ese día libras: el artículo 13 se pide en un día de turno.';
+  if(c==='N')return 'Ese día tienes noche: de lunes a viernes las noches no se pueden pedir.';
+  if(c==='I'||c==='R')return `Ese día tienes ${shName(c)}: en intensivas y retenes no se puede pedir el artículo 13.`;
+  return `Ese día tienes ${shName(c)}: solo se puede pedir en un día de mañana o tarde (o de noche en fin de semana).`}
+/* las vacaciones solo se piden en días de jornada intensiva: '' si todos los días lo son, o el primer día que no */
+function vacErr(d,h){if(!d||!h||h<d)return 'Revisa las fechas.';const x=new Date(d+'T12:00'),e=new Date(h+'T12:00');
+  for(let n=0;x<=e&&n<400;n++){const f=`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`,c=myShift(f);
+    if(c===null)return `No hay cuadrante para el ${fdate(f)}.`;if(c!=='I')return `El ${fdate(f)} tienes ${shName(c)}: las vacaciones solo se pueden pedir en días de jornada intensiva.`;x.setDate(x.getDate()+1)}
+  return ''}
 function softRender(){const a=document.activeElement;if(a&&a.closest&&a.closest('#view')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
-  if(tab==='equipo'){if(eview==='camb'&&$('#tv')){fillReqs($('#tv'),cambView);return}equipoView()}else if(tab==='notif')notifView()}
+  if(tab==='equipo'){if(eview==='camb'&&$('#tv')){fillReqs($('#tv'),cambView);return}equipoView()}else if(tab==='notif')notifView();
+  else if(tab==='admin'&&$('#cpend'))fillReqs($('#view'),adminView)}
 async function saveOwn(col,obj,items,max){const ks=Object.keys(items).sort((a,b)=>(items[b].t||0)-(items[a].t||0));if(max&&ks.length>max)ks.slice(max).forEach(k=>delete items[k]);
   await cloud.db.doc(col+'/'+cloud.uid).set({items});obj[cloud.uid]=items;apCache=null}
 async function equipoView(){
@@ -998,11 +1031,11 @@ async function ausView(ev,tipo,msg){
   const list=(l,mode,empty)=>l.map(x=>card(x,mode)).join('')||`<div class="meta">${empty}</div>`;
   const form=a13?`<form class="chf" id="auf" style="margin-top:12px"><b>Pedir un día por el artículo 13</b>
       <label>Día<input type="date" id="aud" required min="${T}" value="${T}"></label>
-      <label>Turno<select id="aut"></select></label><div class="meta" id="a13h"></div>
+      <div class="meta" id="a13h" role="status"></div>
       <label>Motivo (opcional)<textarea id="aum" rows="2" maxlength="300"></textarea></label>
       ${mailSel()}<button class="go" type="submit">Enviar al jefe de equipo</button><div class="msg">${esc(msg)}</div>${mailBtn()}</form>`
     :`<form class="chf" id="auf" style="margin-top:12px"><b>${tipo==='V'?'Pedir vacaciones':'Pedir un permiso'}</b>
-      <div class="two"><label>Desde<input type="date" id="aud" required value="${T}"></label><label>Hasta<input type="date" id="auh" required value="${T}"></label></div>
+      <div class="two"><label>Desde<input type="date" id="aud" required value="${T}"></label><label>Hasta<input type="date" id="auh" required value="${T}"></label></div>${tipo==='V'?'<div class="meta" id="vach" role="status"></div>':''}
       <label>${tipo==='P'?'Tipo de permiso o motivo':'Motivo (opcional)'}<textarea id="aum" rows="2" maxlength="300" ${tipo==='P'?'placeholder="Asuntos propios, médico, matrimonio, mudanza…"':''}></textarea></label>
       ${mailSel()}<button class="go" type="submit">Enviar a autorizar</button><div class="msg">${esc(msg)}</div>${mailBtn()}</form>`;
   const word=tipo==='V'?'vacaciones':tipo==='P'?'permisos':'días por el artículo 13';
@@ -1012,15 +1045,19 @@ async function ausView(ev,tipo,msg){
     +(isAdmin?`<h2>Pendientes de autorizar</h2><div class="chlist">${list(all.filter(x=>ausAdm(x.u,x.id)),'admin',a13?'No hay solicitudes preaprobadas pendientes.':'No hay solicitudes pendientes.')}</div>`:'')
     +`<h2>Mis solicitudes</h2><div class="chlist">${list(all.filter(x=>x.u===me),'mine',`No has pedido ${word}.`)}</div>
     <h2>${a13?'Artículo 13 autorizados del equipo':tipo==='V'?'Vacaciones autorizadas del equipo':'Permisos autorizados del equipo'}</h2><div class="chlist">${list(ok,'ver','No hay nada próximo.')}</div>
-    <p class="note">${a13?'De lunes a viernes puedes pedir mañana o tarde (las noches no); el fin de semana, cualquier turno. Primero lo preaprueba el jefe de equipo de tu turno y después lo autoriza un administrador. Cuando se autoriza, ese turno sale en tu calendario.':`Cuando se autoriza, los días salen en tu calendario como ${tipo} (${tipo==='V'?'vacaciones':'permiso'}).`}</p>`;
-  if(a13){const upd=()=>{const ts=a13Turnos($('#aud').value),s=$('#aut'),cur=s.value;
-      s.innerHTML=ts.map(c=>`<option value="${c}" ${c===cur?'selected':''}>${LEG[c]}</option>`).join('');
-      $('#a13h').textContent=$('#aud').value?(ts.length===3?'Fin de semana: mañana, tarde o noche.':'De lunes a viernes: solo mañana o tarde.'):''};
+    <p class="note">${a13?'Se pide sobre el turno que tienes ese día en tu calendario: de lunes a viernes, mañana o tarde (las noches no); el fin de semana, cualquier turno. En intensivas, retenes y días libres no se puede. Primero lo preaprueba el jefe de equipo de tu turno y después lo autoriza un administrador. Cuando se autoriza, ese turno sale en tu calendario.':`${tipo==='V'?'Las vacaciones solo se pueden pedir en días de jornada intensiva de tu calendario. ':''}Cuando se autoriza, los días salen en tu calendario como ${tipo} (${tipo==='V'?'vacaciones':'permiso'}).`}</p>`;
+  const sb=$('#auf button[type="submit"]');
+  if(a13){const upd=()=>{const f=$('#aud').value,er=f?a13Err(f):'',h=$('#a13h');
+      h.textContent=!f?'':er||`Tu turno ese día: ${LEG[myShift(f)]}. Pedirás el artículo 13 en ese turno.`;h.style.color=er?'var(--bad)':'';sb.disabled=!f||!!er};
     $('#aud').onchange=upd;$('#aud').oninput=upd;upd()}
+  if(tipo==='V'){const upd=()=>{const d=$('#aud').value,h=$('#auh').value,er=d&&h?vacErr(d,h):'',x=$('#vach');
+      x.textContent=!d||!h?'':er||'Todos los días son de jornada intensiva.';x.style.color=er?'var(--bad)':'';sb.disabled=!d||!h||!!er};
+    ['#aud','#auh'].forEach(s=>{$(s).onchange=upd;$(s).oninput=upd});upd()}
   $('#auf').onsubmit=async e=>{e.preventDefault();const d=$('#aud').value,h=a13?d:$('#auh').value;
     if(!d||!h||h<d){eMsg='Revisa las fechas.';equipoView();return}
     const r={tipo,desde:d,hasta:h,mo:$('#aum').value.trim(),team:TEAM,pu:PUESTO,t:Date.now()};
-    if(a13){r.turno=$('#aut').value;if(!a13Turnos(d).includes(r.turno)){eMsg='Ese turno no se puede pedir ese día: de lunes a viernes, solo mañana o tarde.';equipoView();return}}
+    if(a13){const er=a13Err(d);if(er){eMsg=er;equipoView();return}r.turno=myShift(d)}
+    if(tipo==='V'){const er=vacErr(d,h);if(er){eMsg=er;equipoView();return}}
     const it={...(AUS[me]||{})};it[(a13?'a':'v')+Date.now().toString(36)]=r;const to=mailPick();
     const dias=Math.round((new Date(h+'T12:00')-new Date(d+'T12:00'))/864e5)+1,cuando=d===h?`para el ${fLarga(d)}`:`del ${fLarga(d)} al ${fLarga(h)} (${dias} días)`;
     const mail=()=>to&&mailOpen(to,a13?`Solicitud de artículo 13 · ${fdate(d)}`:`Solicitud de ${tipo==='V'?'vacaciones':'permiso'} · ${fdate(d)}${d!==h?' – '+fdate(h):''}`,
