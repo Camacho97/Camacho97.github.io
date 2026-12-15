@@ -660,8 +660,53 @@ function anualHTML(){const rows=[],T={dev:0,irpf:0,ss:0,otr:0,neto:0,sind:0,pens
    <tr class="tot"><td>Total</td><td>${f(T.dev)}</td><td>${f(T.irpf)}</td><td>${f(T.ss)}</td><td>${f(T.otr)}</td><td>${f(T.neto)}</td></tr></tbody></table></div>
    <div class="btns"><button id="cpa">Copiar resumen para Excel</button></div><div id="cpab"></div>
    <p class="note">Es una estimación hecha con tus variables de cada mes. Para la declaración usa siempre el certificado de retenciones de la empresa; este resumen te sirve para comprobarlo. "Otras" son cuota sindical, pensiones, especie y notas de gastos.</p></div>`}}
+/* ---- Primeros pasos de la nómina y tablas salariales ----
+   Las tablas están en la base de datos privada (colección «nominatab», un documento por año:
+   {anio, categorias:[{id,nombre,precios:{base:…,…}}]}); solo las leen las cuentas aprobadas y
+   nunca van en el código. Lo que se aplica de una tabla se guarda en tus precios, y «nomtab»
+   recuerda año y categoría para avisar cuando salga la tabla de un año nuevo. */
+let nomTabs=null,nomTabErr=false,nomStep=null;
+async function cargarTablas(){if(nomTabs||!cloud.db)return;
+  try{const s=await cloud.db.collection('nominatab').get();nomTabs=s.docs.map(d=>d.data()).filter(t=>t&&t.anio&&Array.isArray(t.categorias)).sort((a,b)=>b.anio-a.anio)}catch(e){nomTabErr=true;nomTabs=[]}
+  if(tab==='nomina')nominaView()}
+const sinImportes=()=>!(+store.get('prices',{}).base>0);
+function aplicarTabla(t,c){store.set('prices',{...store.get('prices',{}),...c.precios});store.set('nomtab',{anio:t.anio,cat:c.id,nombre:c.nombre});store.set('nomskip',false)}
+function nomIntroHTML(){
+  const elegida=store.get('nomtab',null);
+  if(nomStep==='tabla'){
+    if(!nomTabs)return `<div class="card nset"><h3>Tablas salariales</h3><p class="note">Cargando tablas…</p></div>`;
+    if(!nomTabs.length)return `<div class="card nset"><h3>Tablas salariales</h3><p class="note">${nomTabErr?'No se han podido cargar las tablas. Prueba con conexión.':'Aún no hay tablas salariales cargadas. Mientras tanto puedes poner tus importes a mano.'}</p><div class="btns"><button id="nsman">Poner mis importes</button><button id="nsback">Volver</button></div></div>`;
+    const a=+(store.get('nomtabsel',{}).anio)||nomTabs[0].anio,t=nomTabs.find(x=>x.anio===a)||nomTabs[0];
+    return `<div class="card nset"><h3>Usar tabla salarial</h3>
+     <div class="filters"><label class="meta">Año<select id="nsanio">${nomTabs.map(x=>`<option value="${x.anio}" ${x.anio===t.anio?'selected':''}>${x.anio}</option>`).join('')}</select></label>
+     <label class="meta">Categoría<select id="nscat">${t.categorias.map(c=>`<option value="${esc(c.id)}" ${elegida&&elegida.cat===c.id?'selected':''}>${esc(c.nombre)}</option>`).join('')}</select></label></div>
+     <div class="btns"><button class="bp" id="nsapl">Aplicar</button><button id="nsback">Volver</button></div>
+     <p class="note">Se rellenan los importes de la tabla. Los que son solo tuyos (complemento personal, IRPF, cuota sindical, pensiones) los pones tú en «Editar precios y porcentajes».</p></div>`}
+  if(sinImportes()&&!store.get('nomskip',false))return `<div class="card nset"><h3>Configura tu nómina</h3>
+     <p class="note" style="margin-top:0">Aún no tienes importes. Elige cómo empezar:</p>
+     <div class="nopts"><button class="bp" id="nstab"><b>Usar tabla salarial</b><span>Elige año y categoría y se rellenan solos</span></button>
+     <button id="nsman"><b>Poner mis importes</b><span>Los escribes a mano</span></button>
+     <button id="nsskip"><b>Más tarde</b><span>Lo harás en otro momento</span></button></div></div>`;
+  if(sinImportes())return `<div class="card nset slim"><span>Tu nómina no tiene importes.</span><button id="nsopen">Configurar</button></div>`;
+  if(elegida&&nomTabs){const nueva=nomTabs.find(t=>t.anio>elegida.anio&&t.categorias.some(c=>c.id===elegida.cat));
+    if(nueva)return `<div class="card nset slim"><span>Ya está la tabla salarial de ${nueva.anio} para ${esc(elegida.nombre||elegida.cat)}.</span><button class="bp" id="nsupd" data-a="${nueva.anio}">Actualizar importes</button></div>`}
+  return ''}
+function nomIntroWire(){
+  const b=id=>$('#'+id);
+  if(b('nstab'))b('nstab').onclick=()=>{nomStep='tabla';cargarTablas();nominaView()};
+  if(b('nsman'))b('nsman').onclick=()=>{nomStep=null;store.set('nomskip',true);showSet=true;nominaView();setTimeout(()=>$('#set')&&$('#set').scrollIntoView({behavior:'smooth'}),50)};
+  if(b('nsskip'))b('nsskip').onclick=()=>{store.set('nomskip',true);nominaView()};
+  if(b('nsopen'))b('nsopen').onclick=()=>{store.set('nomskip',false);nominaView()};
+  if(b('nsback'))b('nsback').onclick=()=>{nomStep=null;nominaView()};
+  if(b('nsanio'))b('nsanio').onchange=e=>{store.set('nomtabsel',{anio:+e.target.value});nominaView()};
+  if(b('nsapl'))b('nsapl').onclick=()=>{const t=nomTabs.find(x=>x.anio===+b('nsanio').value),c=t&&t.categorias.find(x=>x.id===b('nscat').value);if(!c)return;
+    aplicarTabla(t,c);nomStep=null;showSet=true;nominaView()};
+  if(b('nsupd'))b('nsupd').onclick=e=>{const el=store.get('nomtab',{}),t=nomTabs.find(x=>x.anio===+e.target.dataset.a),c=t&&t.categorias.find(x=>x.id===el.cat);if(!c)return;
+    if(!confirm(`Se pondrán los importes de la tabla ${t.anio} de ${c.nombre}. Los importes que no vienen en la tabla no se tocan. ¿Seguir?`))return;aplicarTabla(t,c);nominaView()};
+}
 function nominaView(){
   const v=$('#view'); $('#title').textContent='Nómina estimada'; $('#sub').textContent='';
+  if(!nomTabs&&cloud.db)cargarTablas();
   const P={...PRICES0,...store.get('prices',{})};
   const key='nom'+YEAR+'-'+nm; const sug=sugeridas(nm), saved=store.get(key,{});
   const DT=dailyTotals(nm);
@@ -677,6 +722,7 @@ function nominaView(){
   const retRows=r.R.map(x=>`<div class="vrow ro" style="grid-template-columns:1fr auto 92px"><div class="nm">${x.l}${x.base?`<div class="sub">base ${n2(x.base)}</div>`:''}</div><div class="sub">${x.rate==null?'':x.eur?n2(x.rate)+' €':+x.rate.toFixed(2)+' %'}</div><div class="amt ${x.imp?'':'zero'}">${n2(x.imp)} €</div></div>`).join('');
   const pctRet=Math.round(100*r.ret/Math.max(r.dev,1));
   v.innerHTML=`<div class="monthnav"><button id="pv" aria-label="Mes anterior">←</button><strong>${MESES[nm]} ${YEAR}</strong><button id="nx" aria-label="Mes siguiente">→</button></div>
+  ${nomIntroHTML()}
   <div class="ncols"><div class="nhero"><div class="nh1"><div><span class="lbl">Líquido estimado a percibir</span><b class="big">${n2(r.neto)} €</b></div>${(()=>{if(nm===0)return '';const pv=netoMes(nm-1);if(!pv)return '';const dl=100*(r.neto-pv)/pv;return `<span class="delta ${dl<0?'dn':''}">${dl>=0?'+':''}${nx(dl.toFixed(1))} % vs ${MESES[nm-1].slice(0,3)}</span>`})()}</div>
    <div class="nh2"><div><span>Total devengos</span><b class="pos">${n2(r.dev)} €</b></div><div><span>Total deducciones</span><b class="neg">−${n2(r.ret)} €</b></div></div>
    <div class="nh3"><button class="bp" id="cpn">Copiar para Excel</button><button id="gv">Apuntar día a día</button></div><div id="cpnb"></div></div>
@@ -688,6 +734,7 @@ function nominaView(){
   <div class="btns"><button id="anu">${showAnual?'Ocultar':'Ver'} resumen anual</button><button id="rs">Restaurar sugeridas</button><button id="ps">${showSet?'Ocultar':'Editar'} precios y porcentajes</button></div>
   <div id="anb"></div><div id="set"></div>
   <p class="note">Base de cotización: ${n2(r.bcc)} €. Estimación con las fórmulas de tu hoja RESUMEN. Turnos, nocturnas y retenes se sugieren desde tu calendario (un retén en sábado, domingo o festivo marcado en Turnos cuenta como retén festivo). Horas extra, llamadas y complementos los introduces tú.</p>`;
+  nomIntroWire();
   $('#pv').onclick=()=>{nm=(nm+11)%12;nominaView()};$('#nx').onclick=()=>{nm=(nm+1)%12;nominaView()};
   v.querySelectorAll('details.grp').forEach(d=>d.ontoggle=()=>{openG[d.dataset.g]=d.open});
   v.querySelectorAll('input[data-u]').forEach(i=>i.onchange=()=>{const s=store.get(key,{});s[i.dataset.u]=parseFloat(i.value)||0;store.set(key,s);nominaView()});
