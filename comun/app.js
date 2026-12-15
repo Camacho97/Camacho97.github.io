@@ -1,7 +1,7 @@
 /* Código común de las tres apps. Cada index.html define window.APP = 'planta' | 'cambios' | 'personal'. */
 const APPS={
   planta:  {tabs:['planta','admin'],def:'planta',tv:[],notif:['plpend','planta'],adm:['plpend','cuentas','planta','permisos']},
-  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','correos','chist','permisos']},
+  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad'],notif:['camb','aus','avisos','jefe'],adm:['pills','cpend','cuentas','usuarios','correos','chist','permisos']},
   personal:{tabs:['turnos','variables','nomina'],def:'turnos',tv:['mes','anio'],notif:[],adm:[]}
 };
 const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
@@ -515,10 +515,15 @@ const accOf=(u,id)=>{const r=CH[u]&&CH[u][id];return r&&r.cu?(ACC[r.cu]&&ACC[r.c
 function stOf(u,id){const a=AP[u]&&AP[u][id];if(a&&a.e)return a.e;const r=CH[u]&&CH[u][id];
   if(r&&r.cu){const c=accOf(u,id);if(!c)return 'espera';if(c.e==='no')return 'rechazado'}return 'pendiente'}
 /* Artículo 13: lo pide el trabajador → lo preaprueba el jefe de equipo de su turno (se guarda en acept/<jefe> como 'a13|uid|id') → lo autoriza un administrador */
-const isJefeDe=(uid,team)=>!!(US[uid]&&US[uid].puesto==='Jefe de Equipo'&&+US[uid].team===+team);
+/* Jefe de equipo: no basta con elegir el puesto en el perfil; un administrador lo confirma (cfg/jefes {items:{uid:turno}}).
+   Si cambia de turno, hay que volver a confirmarlo. */
+const JEFE='Jefe de Equipo';
+const jefeOk=u=>!!(US[u]&&US[u].puesto===JEFE&&CFG.jefes&&CFG.jefes[u]&&+CFG.jefes[u]===+US[u].team);
+const soyJefe=()=>PUESTO===JEFE&&!!(CFG.jefes&&+CFG.jefes[cloud.uid]===+TEAM);
+const isJefeDe=(uid,team)=>jefeOk(uid)&&+US[uid].team===+team;
 function preOf(u,id){const r=AUS[u]&&AUS[u][id];if(!r)return null;for(const j in ACC){const p=ACC[j]&&ACC[j]['a13|'+u+'|'+id];if(p&&isJefeDe(j,r.team))return {...p,por:j}}return null}
 function ausSt(u,id){const a=APA[u]&&APA[u][id];if(a&&a.e)return a.e;const r=AUS[u]&&AUS[u][id];
-  if(r&&r.tipo==='A'&&r.pu!=='Jefe de Equipo'){const p=preOf(u,id);return !p?'espjefe':p.e==='no'?'rechazado':'preaprobado'}return 'pendiente'}
+  if(r&&r.tipo==='A'&&!jefeOk(u)){const p=preOf(u,id);return !p?'espjefe':p.e==='no'?'rechazado':'preaprobado'}return 'pendiente'}
 /* pendiente de que decida un administrador */
 const ausAdm=(u,id)=>['pendiente','preaprobado'].includes(ausSt(u,id));
 const dkey=f=>{const[a,b,c]=f.split('-').map(Number);return a+'-'+b+'-'+c};
@@ -980,8 +985,11 @@ async function fillUsers(){if(!$('#ulist'))return;if(ulBusy){ulAgain=true;return
   const roleOf=u=>{if(u===cloud.uid)return 'admin';const r=roleCache[u];if(!r)return '';return r.includes('editor')?'admin':r.includes('contributor')?'colaborador':r.includes('viewer')?'lector':''};
   const fmtT=t=>{if(!t)return '';const d=new Date(t);return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})};
   const rows=uids.sort((a,b)=>(US[a].team||0)-(US[b].team||0)).map(u=>{const p=P[u]||{},rl=roleOf(u);
-    return `<div class="urow"><img alt="" src="${esc(p.avatarUrl||'')}"><div style="min-width:0"><div class="nm">${esc(p.name||'Compañero')}${u===cloud.uid?' (tú)':''}</div><div class="meta">Turno ${esc(US[u].team||'?')}${US[u].puesto?' · '+esc(US[u].puesto):''} · último acceso ${fmtT(US[u].t)}</div></div>${rl?`<span class="rl ${rl==='admin'?'adm':''}">${rl==='admin'?'Administrador':rl==='colaborador'?'Colaborador':'Lector'}</span>`:''}</div>`}).join('');
-  const html=rows||'<div class="pad meta">Aún no ha entrado nadie más.</div>';const u2=$('#ulist');if(u2&&u2.innerHTML!==html)u2.innerHTML=html}
+    return `<div class="urow"><img alt="" src="${esc(p.avatarUrl||'')}"><div style="min-width:0"><div class="nm">${esc(p.name||'Compañero')}${u===cloud.uid?' (tú)':''}</div><div class="meta">Turno ${esc(US[u].team||'?')}${US[u].puesto?' · '+esc(US[u].puesto):''} · último acceso ${fmtT(US[u].t)}</div>${US[u].puesto===JEFE?(jefeOk(u)?`<div class="meta jf">Jefe de equipo confirmado · <button type="button" class="lnk" data-jefe="${esc(u)}|0">Quitar</button></div>`:`<div class="meta jf" style="color:var(--warn)">Pide ser jefe de equipo del turno ${esc(US[u].team||'?')} · <button type="button" class="ok" data-jefe="${esc(u)}|1">Confirmar</button></div>`):''}</div>${rl?`<span class="rl ${rl==='admin'?'adm':''}">${rl==='admin'?'Administrador':rl==='colaborador'?'Colaborador':'Lector'}</span>`:''}</div>`}).join('');
+  const html=rows||'<div class="pad meta">Aún no ha entrado nadie más.</div>';const u2=$('#ulist');if(u2&&u2.innerHTML!==html)u2.innerHTML=html;
+  if(u2)u2.onclick=async e=>{const b=e.target.closest('[data-jefe]');if(!b)return;const[u,on]=b.dataset.jefe.split('|');const items={...(CFG.jefes||{})};
+    if(on==='1')items[u]=+US[u].team;else delete items[u];b.disabled=true;
+    try{await cloud.db.doc('cfg/jefes').set({items});CFG.jefes=items}catch(err){b.insertAdjacentText('afterend',' No se pudo guardar.');return}apCache=null;updBell();fillUsers()}}
   finally{ulBusy=false;if(ulAgain){ulAgain=false;fillUsers()}}
 }
 
@@ -989,7 +997,7 @@ async function fillUsers(){if(!$('#ulist'))return;if(ulBusy){ulAgain=true;return
 let eview='avisos',relAll=false,eMsg='';
 const today=()=>{const n=new Date();return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`};
 const ago=t=>{const s=(Date.now()-t)/1000;if(s<90)return 'ahora';if(s<3600)return Math.round(s/60)+' min';if(s<86400)return Math.round(s/3600)+' h';const d=new Date(t);return d.getDate()+' '+MESES[d.getMonth()].slice(0,3)};
-const canAviso=()=>isAdmin||PUESTO==='Jefe de Equipo';
+const canAviso=()=>isAdmin||soyJefe();
 const AUSL={V:'Vacaciones',P:'Permiso',A:'Artículo 13'};
 const AUSV={vac:'V',perm:'P',a13:'A'},VAUS={V:'vac',P:'perm',A:'a13'};
 /* Art. 13: de lunes a viernes mañana o tarde (noches no); sábado y domingo cualquier turno */
@@ -1007,19 +1015,19 @@ function vacErr(d,h){if(!d||!h||h<d)return 'Revisa las fechas.';const x=new Date
   return ''}
 function softRender(){const a=document.activeElement;if(a&&a.closest&&a.closest('#view')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
   if(tab==='equipo'){if(eview==='camb'&&$('#tv')){fillReqs($('#tv'),cambView);return}equipoView()}else if(tab==='notif')notifView();
-  else if(tab==='admin'&&$('#cpend'))fillReqs($('#view'),adminView)}
+  else if(tab==='admin'){if($('#cpend'))fillReqs($('#view'),adminView);fillUsers()}}
 async function saveOwn(col,obj,items,max){const ks=Object.keys(items).sort((a,b)=>(items[b].t||0)-(items[a].t||0));if(max&&ks.length>max)ks.slice(max).forEach(k=>delete items[k]);
   await cloud.db.doc(col+'/'+cloud.uid).set({items});obj[cloud.uid]=items;apCache=null}
 async function equipoView(){
   const v=$('#view');$('#title').textContent='Equipo';$('#sub').textContent='';
   if(!cloud.db){v.innerHTML='<div class="empty"><b>Hace falta iniciar sesión</b>Los avisos, los cambios, las vacaciones, los permisos y el artículo 13 se comparten con todo el departamento.</div>';return}
   if(!['avisos','camb','vac','perm','a13'].includes(eview))eview='avisos';
-  const me=cloud.uid,jefe=PUESTO==='Jefe de Equipo';
+  const me=cloud.uid,jefe=soyJefe();
   const cnt=k=>{if(k==='avisos')return 0;if(k==='camb')return pendN();const t=AUSV[k];let n=0;
     for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id];if((r.tipo||'V')!==t)continue;const st=ausSt(u,id);
       if(isAdmin&&ausAdm(u,id))n++;else if(t==='A'&&jefe&&st==='espjefe'&&u!==me&&+r.team===+TEAM)n++}return n};
   const B=[['avisos','Avisos'],['camb','Cambios'],['vac','Vacaciones'],['perm','Permisos'],['a13','Art. 13']];
-  v.innerHTML=`<div class="seg seg-scroll" role="tablist">${B.map(([k,l])=>{const n=cnt(k);return `<button data-e="${k}" aria-selected="${eview===k}">${l}${n?` (${n})`:''}</button>`}).join('')}</div><div id="ev"></div>`;
+  v.innerHTML=`<div class="seg seg-scroll" role="tablist">${B.map(([k,l])=>{const n=cnt(k);return `<button data-e="${k}" aria-selected="${eview===k}">${l}${n?` (${n})`:''}</button>`}).join('')}</div>${PUESTO===JEFE&&!jefe?'<p class="note" style="color:var(--warn)">Tu puesto de jefe de equipo está pendiente de que lo confirme un administrador. Hasta entonces no puedes preaprobar el artículo 13 ni publicar avisos.</p>':''}<div id="ev"></div>`;
   v.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{eview=b.dataset.e;equipoView()});
   const sb=v.querySelector('.seg [aria-selected="true"]');if(sb&&sb.scrollIntoView)sb.scrollIntoView({block:'nearest',inline:'nearest'});
   const ev=$('#ev');const msg=eMsg;eMsg='';
@@ -1039,7 +1047,7 @@ async function equipoView(){
 /* Vacaciones, Permisos y Artículo 13: las tres se guardan en 'ausencias' (tipo V, P o A) y las autoriza un administrador.
    El Art. 13 además lo tiene que preaprobar antes el jefe de equipo del turno de quien lo pide. */
 async function ausView(ev,tipo,msg){
-  const me=cloud.uid,a13=tipo==='A',jefe=PUESTO==='Jefe de Equipo',T=today();
+  const me=cloud.uid,a13=tipo==='A',jefe=soyJefe(),T=today();
   const all=[];for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id];if((r.tipo||'V')===tipo)all.push({u,id,r})}all.sort((a,b)=>(b.r.t||0)-(a.r.t||0));
   const ids=all.map(x=>x.u);all.forEach(x=>{const a=APA[x.u]&&APA[x.u][x.id];if(a&&a.por)ids.push(a.por);const p=a13&&preOf(x.u,x.id);if(p)ids.push(p.por)});const N=await names(ids);
   const nm=(u,def)=>esc(N[u]&&N[u].name||def||'Compañero');
@@ -1107,8 +1115,9 @@ function notifs(){const me=cloud.uid,L=[];if(!me)return L;
     if(u===me&&a&&a.t)L.push({t:a.t,who:a.por,txt:`${a.e==='aprobado'?'ha autorizado':'ha rechazado'} ${qu} del ${fdate(r.desde)}`,go:'aus',ev});
     if(r.tipo==='A'){const p=preOf(u,id);
       if(u===me&&p&&!a)L.push({t:p.t,who:p.por,txt:`${p.e==='no'?'ha rechazado':'ha preaprobado'} tu artículo 13 del ${fdate(r.desde)}`,go:'aus',ev});
-      if(u!==me&&PUESTO==='Jefe de Equipo'&&+r.team===+TEAM&&ausSt(u,id)==='espjefe')L.push({t:r.t,who:u,txt:`pide preaprobar el artículo 13 del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
+      if(u!==me&&soyJefe()&&+r.team===+TEAM&&ausSt(u,id)==='espjefe')L.push({t:r.t,who:u,txt:`pide preaprobar el artículo 13 del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
     if(isAdmin&&!a&&ausAdm(u,id))L.push({t:r.tipo==='A'&&preOf(u,id)?preOf(u,id).t:r.t,who:u,txt:`pide ${r.tipo==='A'?'el artículo 13':r.tipo==='P'?'un permiso':'vacaciones'} del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
+  if(isAdmin)for(const u in US)if(US[u].puesto===JEFE&&!jefeOk(u))L.push({t:US[u].t,who:u,txt:`pide ser jefe de equipo del turno ${US[u].team||'?'}`,go:'jefe',act:1});
   for(const u in AVI)for(const id in AVI[u]){if(u===me)continue;const r=AVI[u][id];L.push({t:r.t,who:u,txt:`ha publicado un aviso${r.pri==='urgente'?' urgente':''}: ${r.tit}`,go:'avisos'})}
   for(const u in PRO){const ids=PRO[u].ids||{};for(const id in ids){const a=APL[u]&&APL[u][id],it=PROD[u]&&PROD[u][id],nm=it?' ('+it.k+')':'';
     if(isAdmin&&!a)L.push({t:ids[id],who:u,txt:`propone un cambio en Planta${nm}`,go:'plpend',act:1});
@@ -1118,7 +1127,7 @@ function updBell(){const b=$('#bn');if(!b)return;const seen=store.get('nseen',0)
 async function notifView(){const v=$('#view');$('#title').textContent='Notificaciones';$('#sub').textContent='';
   const L=notifs(),seen=store.get('nseen',0);const N=await names(L.map(x=>x.who).filter(Boolean));
   v.innerHTML=`<div class="chlist">${L.map((x,i)=>`<button class="req nrow ${x.t>seen?'new':''}" data-n="${i}"><div class="h"><b>${esc(N[x.who]&&N[x.who].name||'Alguien')}</b><span class="meta">${ago(x.t)}</span></div><div class="ln">${esc(x.txt)}</div></button>`).join('')||'<div class="empty"><b>Sin notificaciones</b>Aquí verás cuando te pidan un cambio, te lo autoricen o se publique un aviso.</div>'}</div>`;
-  v.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.n];if(x.go==='plpend'){go('admin');setTimeout(()=>$('#plpend')&&$('#plpend').scrollIntoView(),300)}else if(x.go==='planta')go('planta');else if(['avisos','aus','camb'].includes(x.go)){eview=x.ev||x.go;go('equipo')}});
+  v.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.n];if(x.go==='plpend'||x.go==='jefe'){const id=x.go==='jefe'?'#ulist':'#plpend';go('admin');setTimeout(()=>$(id)&&$(id).scrollIntoView(),600)}else if(x.go==='planta')go('planta');else if(['avisos','aus','camb'].includes(x.go)){eview=x.ev||x.go;go('equipo')}});
   store.set('nseen',Date.now());updBell()}
 
 /* ============ PERFIL (entrada) ============ */
@@ -1132,10 +1141,12 @@ async function perfilView(first){
    <div class="who"><img alt="" src="${esc(me.avatarUrl||'')}"><div><b>${esc(me.name||'Tu cuenta')}</b><span class="meta">${esc(NUBE.email())}</span></div></div>
    ${first?'<div class="meta">Antes de empezar, dinos tu turno y tu puesto. Podrás cambiarlos cuando quieras desde el botón Perfil de arriba.</div>':''}
    <label>Tu nombre<input id="pfn" maxlength="60" autocomplete="name" value="${esc(me.name&&me.name!==NUBE.email()?me.name:'')}"></label><label>Tu turno</label><div class="teams" style="margin:0">${[1,2,3,4,5,6,7].map(t=>`<button type="button" data-t="${t}" aria-selected="${t===pfT}">${t}</button>`).join('')}</div>
-   <label>Tu puesto de trabajo</label><div class="pgrid">${PUESTOS.map(x=>`<button type="button" data-p="${esc(x)}" aria-pressed="${x===pfP}">${esc(x)}</button>`).join('')}</div>
+   <label>Tu puesto de trabajo</label><div class="pgrid">${PUESTOS.map(x=>`<button type="button" data-p="${esc(x)}" aria-pressed="${x===pfP}">${esc(x)}</button>`).join('')}</div><div class="meta" id="pfj"></div>
    <button class="go" id="pfok" type="button">${first?'Entrar':'Guardar'}</button><div class="msg" id="pfm"></div><button type="button" id="pfout" style="margin-top:8px">Cerrar sesión</button></div>${first?'<div class="foot">Acceso restringido a personal autorizado</div>':''}</div>`;
   v.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{pfT=+b.dataset.t;v.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-selected',+x.dataset.t===pfT))});
-  v.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pfP=b.dataset.p;v.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.p===pfP))});
+  const pfj=()=>{const ok=CFG.jefes&&+CFG.jefes[cloud.uid]===+pfT;$('#pfj').textContent=pfP!==JEFE||!A.notif.includes('jefe')?'':ok?'Confirmado como jefe de equipo por un administrador.':'Un administrador tiene que confirmarte como jefe de equipo. Hasta entonces no podrás preaprobar el artículo 13 ni publicar avisos.'};
+  v.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pfP=b.dataset.p;v.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.p===pfP));pfj()});
+  v.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',pfj));pfj();
   $('#pfout').onclick=()=>NUBE.logout();
   $('#pfok').onclick=()=>{if(!pfP){$('#pfm').textContent='Elige tu puesto.';return}const nn=$('#pfn').value.trim();if(!nn){$('#pfm').textContent='Escribe tu nombre.';return}NUBE.setName(nn);
     const ch=pfT!==TEAM;TEAM=pfT;VIEW=TEAM;PUESTO=pfP;store.set('team',TEAM);store.set('puesto',PUESTO);regDone=false;regUser();pfT=pfP=null;
