@@ -835,11 +835,35 @@ function nominaView(){
     L.push(`Total retenciones\t\t\t${f(r.ret)}`,'',`Líquido a percibir\t\t\t${f(r.neto)}`);
     copyText(L.join('\n'),$('#cpn'),$('#cpnb'))};
   if(showSet){const names={base:'Salario base',compl:'Complemento personal',integ:'Plus integración',disp:'Plus disponibilidad',zona:'Plus de zona',efic:'Paga eficiencia',turno:'Turno cerrado',noct:'Hora nocturna',llam:'Plus llamada',he175:'Hora extra 175%',he100:'Hora extra 100%',rl:'Retén laborable',rf:'Retén festivo',cfe:'Comp. fiestas especiales',cll:'Comp. llamada laborable',clf:'Comp. llamada festivo',extra:'Paga extra',km:'Kilometraje €/km',dieta:'Dieta',luz:'Luz',seguro:'Seguro médico (por persona)',irpf:'IRPF %',ss:'Seguridad Social %',des:'Desempleo %',fp:'Formación prof. %',mei:'MEI %',he_ret:'Retención horas extra %',sind:'Cuota sindical',pens:'Aportación pensiones',dietaDed:'Dieta (descuento por unidad)'};
-    $('#set').innerHTML='<h2>Precios y porcentajes</h2><div class="filters">'+Object.keys(names).map(k=>`<label class="meta">${names[k]}<input data-p="${k}" type="number" step="any" value="${P[k]}"></label>`).join('')+'</div><div class="btns"><button id="rp">Borrar todos los precios</button></div>';
+    $('#set').innerHTML='<h2>Precios y porcentajes</h2>'+catHTML()+'<div class="filters">'+Object.keys(names).map(k=>`<label class="meta">${names[k]}<input data-p="${k}" type="number" step="any" value="${P[k]}"></label>`).join('')+'</div><div class="btns"><button id="rp">Borrar todos los precios</button></div>';
     document.querySelectorAll('input[data-p]').forEach(i=>i.onchange=()=>{const s=store.get('prices',{});s[i.dataset.p]=parseFloat(i.value)||0;store.set('prices',s);nominaView()});
     $('#rp').onclick=()=>{if(!confirm('¿Borrar todos tus precios y porcentajes? Tendrás que volver a ponerlos.'))return;store.set('prices',{});nominaView()};
+    catWire();
   }
 }
+/* «Tu categoría» dentro de Precios y porcentajes: grupo y nivel de la tabla salarial (ids g{grupo}n{nivel}) */
+let catSel=null;
+function catTab(){if(!nomTabs||!nomTabs.length)return null;const a=(catSel&&catSel.anio)||(store.get('nomtab',{}).anio)||nomTabs[0].anio;return nomTabs.find(t=>t.anio===+a)||nomTabs[0]}
+function catHTML(){
+  if(!nomTabs&&!cloud.db)return '';
+  if(!nomTabs){cargarTablas();return '<div class="card nset"><h3>Tu categoría</h3><p class="note">Cargando tablas salariales…</p></div>'}
+  const t=catTab();if(!t)return `<div class="card nset"><h3>Tu categoría</h3><p class="note">${nomTabErr?'No se han podido cargar las tablas salariales. Prueba con conexión.':'Aún no hay tablas salariales cargadas.'}</p></div>`;
+  const G={};t.categorias.forEach(c=>{const m=/^g(\d+)n(\d+)$/.exec(c.id);if(!m)return;const g=+m[1];(G[g]=G[g]||{nombre:c.nombre.split(' · ').slice(0,2).join(' · '),niv:[]}).niv.push(+m[2])});
+  const el=store.get('nomtab',null),m0=el&&/^g(\d+)n(\d+)$/.exec(el.cat||'');
+  const gs=Object.keys(G).map(Number).sort((a,b)=>a-b);if(!gs.length)return '';
+  const g=(catSel&&catSel.g)||(m0?+m0[1]:gs[0]),n=(catSel&&catSel.n)||(m0?+m0[2]:1),niv=(G[g]||G[gs[0]]).niv.sort((a,b)=>a-b);
+  return `<div class="card nset"><h3>Tu categoría</h3>
+   ${el?`<p class="note" style="margin-top:0">Ahora tienes aplicada: <b>${esc(el.nombre||el.cat)}</b> (tabla ${esc(el.anio)}).</p>`:'<p class="note" style="margin-top:0">Elige tu grupo y nivel y se ponen los importes de la tabla salarial.</p>'}
+   <div class="filters"><label class="meta">Año<select id="ctA">${nomTabs.map(x=>`<option value="${x.anio}" ${x.anio===t.anio?'selected':''}>${x.anio}</option>`).join('')}</select></label>
+   <label class="meta">Grupo<select id="ctG">${gs.map(x=>`<option value="${x}" ${x===g?'selected':''}>${esc(G[x].nombre)}</option>`).join('')}</select></label>
+   <label class="meta">Nivel<select id="ctN">${niv.map(x=>`<option value="${x}" ${x===n?'selected':''}>Nivel ${x}</option>`).join('')}</select></label></div>
+   <div class="btns"><button class="bp" id="ctOk">Aplicar importes de la tabla</button></div>
+   <p class="note">Se ponen el salario base, la paga extra y eficiencia, y los pluses de tu grupo y nivel. Lo que es solo tuyo (complemento personal, integración, IRPF, cuota sindical, pensiones…) no se toca.</p></div>`}
+function catWire(){const ch=()=>{catSel={anio:+$('#ctA').value,g:+$('#ctG').value,n:+$('#ctN').value};nominaView()};
+  if(!$('#ctOk'))return;$('#ctA').onchange=ch;$('#ctG').onchange=ch;$('#ctN').onchange=ch;
+  $('#ctOk').onclick=()=>{const t=catTab(),c=t&&t.categorias.find(x=>x.id===`g${$('#ctG').value}n${$('#ctN').value}`);if(!c)return;
+    if(!confirm(`Se pondrán los importes de la tabla ${t.anio} de ${c.nombre}. Los importes que no vienen en la tabla no se tocan. ¿Seguir?`))return;
+    aplicarTabla(t,c);catSel=null;nominaView()}}
 
 
 /* ============ VARIABLES DÍA A DÍA ============ */
