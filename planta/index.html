@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset=utf8><meta name="robots" content="noindex,nofollow"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="../icons/icon-192.png"><link rel="apple-touch-icon" href="../icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Planta"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Planta</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@500;600&family=Wix+Madefor+Display:wght@600;700&display=swap">
+<link rel="stylesheet" href="../comun/app.css">
+
+
+<script>try{document.documentElement.dataset.ui=localStorage.getItem('ui')||'dark'}catch(e){document.documentElement.dataset.ui='dark'}</script>
+<header class="appbar"><div class="ab-in"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><div style="min-width:0"><b>Planta</b><small id="absub">C.N. Vandellòs II</small></div></div>
+<div class="ab-r"><button id="thm" class="icb" type="button" aria-label="Cambiar entre modo oscuro y claro"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><button id="bell" class="icb bell" type="button" hidden aria-label="Notificaciones"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><em id="bn" hidden></em></button><button id="pbtn" class="avb" type="button" hidden aria-label="Mi perfil"><span id="pin">·</span></button></div></div></header>
+<div class="wrap">
+  <div class="top"><h1 id="title">Planta</h1><div class="topr"><small id="sub"></small><select id="ysel" class="ysel" aria-label="Año" hidden></select></div></div>
+  <main id="view"></main>
+</div>
+<nav class="tabs" role="tablist" aria-label="Módulos">
+  <button role="tab" data-tab="planta" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V9l6 3V9l6 3V5h3v15z"/><path d="M3 20h18"/></svg><span>Planta</span></button>
+  <button role="tab" data-tab="turnos" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Turnos</span></button>
+  <button role="tab" data-tab="variables" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17"/></svg><span>Variables</span></button>
+  <button role="tab" data-tab="nomina" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/></svg><span>Nómina</span></button>
+  <button role="tab" data-tab="equipo" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c2.4 0 4.2 1.4 5 4"/></svg><span>Equipo</span></button>
+  <button role="tab" data-tab="admin" aria-selected="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Admin</span></button>
+</nav>
+
+<script>window.APP="planta"</script>
+<script src="../config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../comun/nube.js"></script>
+<script src="../comun/app.js"></script>
+</body></html>
