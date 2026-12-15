@@ -723,7 +723,26 @@ function calcNomina(m,P,U){
 }
 const n2=x=>x.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'});
 const openG={var:true,fix:false,ret:false};
-function nomMes(m){try{const P={...PRICES0,...store.get('prices',{})};const U={...sugeridas(m),...store.get('nom'+YEAR+'-'+m,{}),...dailyTotals(m).t};return calcNomina(m,P,U)}catch(e){return null}}
+/* Qué se cobra en la nómina del mes m de YEAR:
+   - lo que sale del calendario (turnos, nocturnas, plus de retén…) del MES ANTERIOR;
+   - las entradas de retén solo cuando su parte está aprobado, en la nómina que elegiste (ret.cobro='aaaa-m'). */
+const RETK=['llam','he175','turno','noct','dieta','km'];
+const rawY=(y,m)=>store.get('var'+y+'-'+m,{});
+function withYear(y,fn){if(y===YEAR)return fn();if(!YEARS.includes(y))return null;const sY=YEAR,sE=edits,sF=festOv;
+  try{YEAR=y;edits=store.get('edits'+y,{});festOv=store.get(fkey(),{});return fn()}finally{YEAR=sY;edits=sE;festOv=sF}}
+const PTN={p:'sin hacer',h:'hecho, esperando aprobación',a:'aprobado'};
+const pchip=r=>{const s=parteOf(r);return `<span class="pchip pt-${s}">${s==='a'?(r.cobro?'Nóm. '+MESES[+r.cobro.split('-')[1]].slice(0,3):'Aprob.'):s==='h'?'Hecho':'Sin hacer'}</span>`};
+const parteOf=r=>r&&r.parte==='a'?'a':r&&r.parte==='h'?'h':'p';
+function allRet(){const L=[];for(const y of [YEAR-1,YEAR,YEAR+1])for(let m=0;m<12;m++){const X=rawY(y,m);for(const d in X)if(X[d]&&X[d].ret)L.push({y,m,d:+d,e:X[d],r:X[d].ret})}return L}
+function nomUnits(m){
+  const py=m>0?YEAR:YEAR-1,pm=m>0?m-1:11,t={},n={},add=(k,v)=>{if(typeof v!=='number')return;t[k]=(t[k]||0)+v;if(v)n[k]=(n[k]||0)+1};
+  const C=withYear(py,()=>({D:veff(pm,true),sug:sugeridas(pm)}))||{D:rawY(py,pm),sug:{}};
+  for(const d in C.D){const e=C.D[d];for(const k in e){if(k==='nota'||k==='ret'||(e.ret&&RETK.includes(k)))continue;add(k,e[k])}}
+  const cob=YEAR+'-'+m,ap=[],pend=[];
+  for(const x of allRet()){const st=parteOf(x.r);if(st==='a'&&x.r.cobro===cob){ap.push(x);RETK.forEach(k=>add(k,x.e[k]||0))}else if(st!=='a')pend.push(x)}
+  const s=C.sug||{},sug={turno:s.turno||0,noct:s.noct||0,rl:s.rl||0,rf:s.rf||0,efic:m===9?1:0,extra:[1,4,7,10].includes(m)?1:0};
+  return {t,n,sug,py,pm,ap,pend}}
+function nomMes(m){try{const P={...PRICES0,...store.get('prices',{})};const N=nomUnits(m);const U={...N.sug,...store.get('nom'+YEAR+'-'+m,{}),...N.t};return calcNomina(m,P,U)}catch(e){return null}}
 function netoMes(m){const r=nomMes(m);return r?r.neto:0}
 let showAnual=false;
 function anualHTML(){const rows=[],T={dev:0,irpf:0,ss:0,otr:0,neto:0,sind:0,pens:0,esp:0};
@@ -788,9 +807,11 @@ function nominaView(){
   const v=$('#view'); $('#title').textContent='Nómina estimada'; $('#sub').textContent='';
   if(!nomTabs&&cloud.db)cargarTablas();
   const P={...PRICES0,...store.get('prices',{})};
-  const key='nom'+YEAR+'-'+nm; const sug=sugeridas(nm), saved=store.get(key,{});
-  const DT=dailyTotals(nm);
+  const key='nom'+YEAR+'-'+nm; const NU=nomUnits(nm), sug=NU.sug, saved=store.get(key,{});
+  const DT=NU;
   const U={...sug,...saved,...DT.t};
+  const PEN=NU.pend.filter(x=>x.y*12+x.m<YEAR*12+nm), nPH=PEN.filter(x=>parteOf(x.r)==='h').length;
+  const srcH=`<p class="meta nsrc">Se cobran aquí: turnos, nocturnas y retenes de <b>${MESES[NU.pm].toLowerCase()} ${NU.py}</b>${NU.ap.length?` y <b>${NU.ap.length}</b> entrada${NU.ap.length>1?'s':''} de retén con parte aprobado`:''}.${PEN.length?` <span class="npend">${PEN.length} entrada${PEN.length>1?'s':''} de retén sin aprobar (${nPH} esperando aprobación) no suma${PEN.length>1?'n':''} todavía.</span>`:''}</p>`;
   const r=calcNomina(nm,P,U);
   const VAR=CONCEPTOS.filter(c=>!c[2]);
   const vrow=(k,l,hint)=>`<div class="vrow"><div class="nm">${l}<div class="sub">${n2(P[k])} € × ud.${DT.n[k]?` · de Variables (${DT.n[k]} d.)`:hint}</div></div><input data-u="${k}" type="number" inputmode="decimal" step="any" min="0" value="${U[k]??0}" aria-label="${l}, unidades" ${DT.n[k]?'disabled':''}><div class="amt ${r.L[k]?'':'zero'}">${n2(r.L[k])} €</div></div>`;
@@ -802,7 +823,7 @@ function nominaView(){
   const retRows=r.R.map(x=>`<div class="vrow ro" style="grid-template-columns:1fr auto 92px"><div class="nm">${x.l}${x.base?`<div class="sub">base ${n2(x.base)}</div>`:''}</div><div class="sub">${x.rate==null?'':x.eur?n2(x.rate)+' €':+x.rate.toFixed(2)+' %'}</div><div class="amt ${x.imp?'':'zero'}">${n2(x.imp)} €</div></div>`).join('');
   const pctRet=Math.round(100*r.ret/Math.max(r.dev,1));
   v.innerHTML=`<div class="monthnav"><button id="pv" aria-label="Mes anterior">←</button><strong>${MESES[nm]} ${YEAR}</strong><button id="nx" aria-label="Mes siguiente">→</button></div>
-  ${nomIntroHTML()}
+  ${srcH}${nomIntroHTML()}
   <div class="ncols"><div class="nhero"><div class="nh1"><div><span class="lbl">Líquido estimado a percibir</span><b class="big">${n2(r.neto)} €</b></div>${(()=>{if(nm===0)return '';const pv=netoMes(nm-1);if(!pv)return '';const dl=100*(r.neto-pv)/pv;return `<span class="delta ${dl<0?'dn':''}">${dl>=0?'+':''}${nx(dl.toFixed(1))} % vs ${MESES[nm-1].slice(0,3)}</span>`})()}</div>
    <div class="nh2"><div><span>Total devengos</span><b class="pos">${n2(r.dev)} €</b></div><div><span>Total deducciones</span><b class="neg">−${n2(r.ret)} €</b></div></div>
    <div class="nh3"><button class="bp" id="cpn">Copiar para Excel</button><button id="gv">Apuntar día a día</button></div><div id="cpnb"></div></div>
@@ -818,7 +839,7 @@ function nominaView(){
   navMes(()=>nm,m=>{nm=m},()=>nominaView());
   v.querySelectorAll('details.grp').forEach(d=>d.ontoggle=()=>{openG[d.dataset.g]=d.open});
   v.querySelectorAll('input[data-u]').forEach(i=>i.onchange=()=>{const s=store.get(key,{});s[i.dataset.u]=parseFloat(i.value)||0;store.set(key,s);nominaView()});
-  $('#gv').onclick=()=>{vm=nm;go('variables')};
+  $('#gv').onclick=()=>{vm=nm>0?nm-1:0;go('variables')};
   $('#rs').onclick=()=>{store.set(key,{});nominaView()};
   $('#ps').onclick=()=>{showSet=!showSet;nominaView()};
   $('#anu').onclick=()=>{showAnual=!showAnual;nominaView();if(showAnual)setTimeout(()=>$('#anb')&&$('#anb').scrollIntoView({behavior:'smooth'}),50)};
@@ -918,10 +939,10 @@ function retPrev(m,d){if(d>1)return (vget(m)[d-1]||{}).ret;
   if(m>0)return (vget(m-1)[dim(m-1)]||{}).ret; return (store.get('var'+(YEAR-1)+'-11',{})[31]||{}).ret}
 function retAuto(m,d,r){const we=retWE(m,d),p=retPrev(m,d),same=!!(p&&r.por&&normP(p.por)===normP(r.por));
   const h=+r.h||8, tb=turnMult(m,d);
-  return {llam:we||!same?1:0,he175:we?h:0.75,turno:h>=12?tb*1.5:tb,tb,dieta:we?1:0,km:we?retKm():0,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
+  return {llam:we||!same?1:0,he175:we?h:0.75,turno:h>=12?tb*1.5:tb,tb,noct:r.t==='N'?8:0,dieta:we?1:0,km:we?retKm():0,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
 function retRecalc(m){const run=mm=>{const X=vraw(mm);let ch=false;
     for(let d=1;d<=dim(mm);d++){const e=X[d];if(!e||!e.ret||e.ret.man)continue;const a=retAuto(mm,d,e.ret);
-      if(['llam','he175','turno','dieta','km'].some(k=>(e[k]||0)!==a[k])){['llam','he175','turno','dieta','km'].forEach(k=>{if(a[k])e[k]=a[k];else delete e[k]});ch=true}}
+      if(RETK.some(k=>(e[k]||0)!==a[k])){RETK.forEach(k=>{if(a[k])e[k]=a[k];else delete e[k]});ch=true}}
     if(ch)store.set('var'+YEAR+'-'+mm,X)};
   run(m);if(m<11)run(m+1)}
 function variablesView(){
@@ -936,24 +957,26 @@ function variablesView(){
     const wd=(f1+d-1)%7,c=code(vm,d).trim(),e=D[d]||{};
     const ic=VICO.filter(g=>g.k.some(k=>e[k])).map(g=>`<span class="vi" title="${g.l}">${g.svg}</span>`).join('')+(e.nota?`<span class="vi" title="Nota">${VNOTE}</span>`:'');
     const has=DCON.some(x=>e[x.k])||e.nota;
-    cells+=`<button class="vday ${c?'c-'+c:''} ${has?'has':''} ${vd===d?'sel':''} ${wd>=5?'we':''} ${isFest(vm,d)?'fest':''} ${now.getFullYear()===YEAR&&now.getMonth()===vm&&now.getDate()===d?'today':''}" data-d="${d}" aria-label="${d} de ${MESES[vm]}, ${LEG[c||'_']}${has?', con variables':''}"><span class="vh"><b>${d}</b><i>${c}</i></span><span class="vis">${ic}</span></button>`}
+    cells+=`<button class="vday ${c?'c-'+c:''} ${has?'has':''} ${vd===d?'sel':''} ${wd>=5?'we':''} ${isFest(vm,d)?'fest':''} ${now.getFullYear()===YEAR&&now.getMonth()===vm&&now.getDate()===d?'today':''}" data-d="${d}" aria-label="${d} de ${MESES[vm]}, ${LEG[c||'_']}${has?', con variables':''}"><span class="vh"><b>${d}</b>${e.ret?`<span class="pdot pt-${parteOf(e.ret)}" title="Parte: ${PTN[parteOf(e.ret)]}"></span>`:''}<i>${c}</i></span><span class="vis">${ic}</span></button>`}
   v.innerHTML=`<div class="monthnav"><button id="pv" aria-label="Mes anterior">←</button><strong>${MESES[vm]} ${YEAR}</strong><button id="nx" aria-label="Mes siguiente">→</button></div>
   ${(()=>{const g=k=>T.t[k]||0;const tl=[['Turnos',g('turno')],['Nocturnas',fmt(g('noct'))+' h'],['Retenes',g('rl')+g('rf')],['Llamadas',g('llam')],['H. extra',fmt(g('he175')+g('he100'))],['Km',g('km')],['Dietas',g('dieta')]];
     return `<div class="vtiles">${tl.slice(0,6).map(([l,x])=>`<div class="vtile"><span>${l}</span><b>${x}</b></div>`).join('')}</div>`})()}
  <div class="btns"><button id="gn">Ver en nómina</button><button id="cpv">Copiar para Excel</button></div><div id="cpvb"></div>
   <div class="vcal">${cells}</div>
   <div class="vleg">${VICO.map(g=>`<span><span class="vi">${g.svg}</span>${g.l}</span>`).join('')}<span><span class="vi">${VNOTE}</span>Nota</span></div>
+  ${(()=>{const A=allRet().filter(x=>x.y===YEAR),np=A.filter(x=>parteOf(x.r)==='p').length,nh=A.filter(x=>parteOf(x.r)==='h').length;
+    return np+nh?`<div class="banner pbann">Partes de retén ${YEAR}: ${np?`<b>${np}</b> sin hacer`:''}${np&&nh?' · ':''}${nh?`<b>${nh}</b> esperando aprobación`:''}. Solo suma en nómina lo aprobado.</div>`:''})()}
   ${(()=>{const RE=Object.keys(D).map(Number).filter(d=>D[d]&&D[d].ret).sort((a,b)=>a-b);let ny=0;for(let mm=0;mm<12;mm++){const X=vget(mm);for(const d in X)if(X[d]&&X[d].ret)ny++}
     const DW=['dom','lun','mar','mié','jue','vie','sáb'];
-    const rows=RE.map(d=>{const e=D[d],r=e.ret;return `<tr data-rd="${d}" style="cursor:pointer"><td>${DW[new Date(YEAR,vm,d).getDay()]} ${d}${retWE(vm,d)?' <span class="meta">fest.</span>':''}</td><td style="text-align:left">${esc(r.por||'—')}</td><td>${esc(r.t||'')}</td><td>${e.llam?'Sí':'No'}</td><td>${nx(e.he175||0)} h</td><td>${nx(e.turno||0)}${r.man?' ✎':''}</td></tr>`}).join('');
+    const rows=RE.map(d=>{const e=D[d],r=e.ret;return `<tr data-rd="${d}" style="cursor:pointer"><td>${DW[new Date(YEAR,vm,d).getDay()]} ${d}${retWE(vm,d)?' <span class="meta">fest.</span>':''}</td><td style="text-align:left">${esc(r.por||'—')} <span class="meta">${esc(r.t||'')}</span></td><td>${pchip(r)}</td><td>${e.llam?'Sí':'No'}</td><td>${nx(e.he175||0)} h</td><td>${nx(e.turno||0)}${r.man?' ✎':''}</td></tr>`}).join('');
     const tl=RE.reduce((s,d)=>s+(D[d].llam||0),0),th=RE.reduce((s,d)=>s+(D[d].he175||0),0),tt=RE.reduce((s,d)=>s+(D[d].turno||0),0);
     return `<div class="card rcard"><h3>Entradas de retén <span class="meta">${RE.length} este mes · ${ny} en ${YEAR}</span></h3>
-    ${RE.length?`<div style="overflow-x:auto"><table class="atab"><tr><th>Día</th><th style="text-align:left">Por quién</th><th>Turno</th><th>Llam.</th><th>H. extra</th><th>Turnos</th></tr>${rows}<tr class="tot"><td>Total</td><td></td><td></td><td>${tl}</td><td>${nx(Math.round(th*100)/100)} h</td><td>${nx(tt)}</td></tr></table></div>`
+    ${RE.length?`<div style="overflow-x:auto"><table class="atab"><tr><th>Día</th><th style="text-align:left">Por quién</th><th>Parte</th><th>Llam.</th><th>H. extra</th><th>Turnos</th></tr>${rows}<tr class="tot"><td>Total</td><td></td><td></td><td>${tl}</td><td>${nx(Math.round(th*100)/100)} h</td><td>${nx(tt)}</td></tr></table></div>`
     :'<p class="meta" style="margin:0">Cuando entres un día de retén, toca ese día (R) en el calendario y marca «He entrado». La llamada y las horas extra se calculan solas.</p>'}</div>`})()}
   <div id="dsh"></div>
   <p class="note">Toca un día del calendario y apunta lo que se debe cobrar con los botones − y +. Las unidades de cada concepto se suman solas en la pestaña Nómina. Cada día sale solo de tu calendario: turnos cerrados (1 en laborable, 2 en sábado o domingo, 3 en festivo entre semana; también en vacaciones pedidas en días de intensiva), nocturnas (8 h en noche) y retenes. Si cambias algo a mano, manda lo tuyo; «Volver a lo del calendario» lo deshace.</p>`;
   navMes(()=>vm,m=>{vm=m;vd=null},()=>variablesView());
-  $('#gn').onclick=()=>{nm=vm;go('nomina')};
+  $('#gn').onclick=()=>{nm=Math.min(11,vm+1);go('nomina')};
   $('#cpv').onclick=()=>{const X=vget(vm),DW=['dom','lun','mar','mié','jue','vie','sáb'];
     const L=[['Fecha','Día','Turno','Festivo',...DCON.map(x=>x.l+(x.u?' ('+x.u+')':'')),'Nota'].join('\t')];
     for(let d=1;d<=dim(vm);d++){const e=X[d]||{};L.push([`${String(d).padStart(2,'0')}/${String(vm+1).padStart(2,'0')}/${YEAR}`,DW[new Date(YEAR,vm,d).getDay()],raw(vm,d).trim(),festName(vm,d),...DCON.map(x=>e[x.k]?nx(e[x.k]):''),(e.nota||'').replace(/[\t\n]/g,' ')].join('\t'))}
@@ -973,8 +996,11 @@ function sheet(){
    ${r?`<div class="rtwo"><label>Por quién<input id="rpor" list="retpl" maxlength="60" autocomplete="off" value="${esc(r.por||'')}" placeholder="Nombre del compañero"></label>
    <label>Turno que cubres<select id="rt">${['M','T','N'].map(x=>`<option value="${x}" ${r.t===x?'selected':''}>${LEG[x]}</option>`).join('')}</select></label></div>
    <label>Horas trabajadas<input id="rh" type="number" inputmode="decimal" min="0.5" max="24" step="0.5" value="${+r.h||8}"></label><datalist id="retpl"></datalist>
-   <p class="rres"><b>${a.llam?'Cuenta como llamada':'No cuenta como llamada'}</b>: ${esc(a.why)}.<br>Horas extra: <b>${fmt(a.he175)} h</b> ${we?'(festivo o fin de semana: todas las horas)':'(laborable: 0,75 h)'}.<br>Turnos cerrados: <b>${fmt(a.turno)}</b> (${a.tb===1?'laborable: 1':a.tb===2?'fin de semana: 2':'festivo entre semana: 3'}${a.turno!==a.tb?', ×1,5 por 12 h':''}).${we?`<br>Dieta: <b>1</b> · Kilometraje: <b>${a.km} km</b>${a.km?'':' (pon abajo tus km)'}.`:''}</p>
+   <p class="rres"><b>${a.llam?'Cuenta como llamada':'No cuenta como llamada'}</b>: ${esc(a.why)}.<br>Horas extra: <b>${fmt(a.he175)} h</b> ${we?'(festivo o fin de semana: todas las horas)':'(laborable: 0,75 h)'}.<br>Turnos cerrados: <b>${fmt(a.turno)}</b> (${a.tb===1?'laborable: 1':a.tb===2?'fin de semana: 2':'festivo entre semana: 3'}${a.turno!==a.tb?', ×1,5 por 12 h':''})${a.noct?` · Nocturnas: <b>${a.noct} h</b>`:''}.${we?`<br>Dieta: <b>1</b> · Kilometraje: <b>${a.km} km</b>${a.km?'':' (pon abajo tus km)'}.`:''}</p>
    ${we?`<label>Km ida y vuelta (se usa en todas tus entradas de fin de semana y festivo)<input id="rkm" type="number" inputmode="numeric" min="0" max="999" step="1" value="${retKm()||''}" placeholder="Ej.: 40"></label>`:''}
+   ${(()=>{const st=parteOf(r),opts=[];for(let i=0;i<=7;i++){const mm=vm+i,y=YEAR+Math.floor(mm/12),m2=mm%12;opts.push(`<option value="${y}-${m2}" ${r.cobro===y+'-'+m2?'selected':''}>${MESES[m2]} ${y}</option>`)}
+     return `<div class="parte"><span class="meta">Parte en el portal</span><div class="pseg" role="group" aria-label="Estado del parte">${[['p','Sin hacer'],['h','Hecho'],['a','Aprobado']].map(([k,l])=>`<button data-pt="${k}" class="pt-${k}" aria-pressed="${st===k}">${l}</button>`).join('')}</div>
+     ${st==='a'?`<label>Aprobado en (se cobra en la nómina de ese mes)<select id="rcob">${opts.join('')}</select></label>`:`<p class="meta" style="margin:6px 0 0">${st==='h'?'Esperando aprobación: no suma en la nómina hasta que lo marques como aprobado.':'Cuando hagas el parte en el portal, márcalo como hecho.'}</p>`}</div>`})()}
    ${r.man?`<p class="rres">Has cambiado la llamada, las horas extra o los turnos a mano. <button id="rrc" class="lnk">Volver al cálculo automático</button></p>`:''}`
    :'<p class="meta" style="margin:6px 0 0">Si te han llamado este día, márcalo: se apuntan solas la llamada y las horas extra.</p>'}</div>`:'';
   box.innerHTML=`<div class="vback"></div><div class="editor dsheet vsheet" role="dialog" aria-label="Variables del día"><div class="grab"></div><button class="x" aria-label="Cerrar">×</button><strong>${DN[new Date(YEAR,vm,vd).getDay()]} ${vd} de ${MESES[vm]}</strong> <span class="meta">· ${LEG[c||'_']}</span>
@@ -987,16 +1013,20 @@ function sheet(){
   box.querySelector('.x').onclick=()=>{vd=null;vScroll=0;variablesView()};
   box.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const x=DCON.find(y=>y.k===b.dataset.k);const o={...(vraw(vm)[vd]||{})},ef=vget(vm)[vd]||{};
     let val=(ef[x.k]||0)+(b.dataset.a==='+'?x.step:-x.step);val=Math.max(0,Math.min(x.max,Math.round(val*4)/4));if(val||autoDay(vm,vd)[x.k])o[x.k]=val;else delete o[x.k];
-    if(o.ret&&['llam','he175','turno','dieta','km'].includes(x.k))o.ret={...o.ret,man:true};save(o)});
+    if(o.ret&&RETK.includes(x.k))o.ret={...o.ret,man:true};save(o)});
   if($('#rkm'))$('#rkm').onchange=ev=>{const k=Math.max(0,Math.min(999,Math.round(+ev.target.value||0)));store.set('varkm',k);for(let mm=0;mm<12;mm++)retRecalc(mm);variablesView()};
   const cur=()=>({...(vraw(vm)[vd]||{})});
   const setRet=p=>{const o=cur();o.ret={...o.ret,...p};save(o)};
   if($('#rtog'))$('#rtog').onclick=()=>{const o=cur();
-    if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada, horas extra, turnos, dieta y km.'))return;['ret','llam','he175','turno','dieta','km'].forEach(k=>delete o[k])}
+    if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada, horas extra, turnos, nocturnas, dieta y km.'))return;['ret',...RETK].forEach(k=>delete o[k])}
     else{const t=[...'MTN'].find(x=>x===c)||'M';o.ret={por:'',t,h:8}}
     save(o)};
   if($('#rpor'))$('#rpor').onchange=ev=>setRet({por:ev.target.value.trim()});
   if($('#rt'))$('#rt').onchange=ev=>setRet({t:ev.target.value});
+  box.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{const k=b.dataset.pt,o=cur(),r0=o.ret||{};
+    if(k==='a'&&!r0.cobro){const now=new Date(),base=Math.max(YEAR*12+vm,now.getFullYear()*12+now.getMonth());setRet({parte:'a',cobro:Math.floor(base/12)+'-'+(base%12)})}
+    else setRet({parte:k})});
+  if($('#rcob'))$('#rcob').onchange=ev=>setRet({cobro:ev.target.value});
   if($('#rh'))$('#rh').onchange=ev=>{const h=Math.max(.5,Math.min(24,Math.round((+String(ev.target.value).replace(',','.')||8)*4)/4));setRet({h})};
   if($('#rrc'))$('#rrc').onclick=()=>{const o=cur();o.ret={...o.ret};delete o.ret.man;save(o)};
   if($('#retpl')){const seen=new Set(),add=n=>{n=String(n||'').trim();if(n&&!seen.has(normP(n))){seen.add(normP(n));$('#retpl').insertAdjacentHTML('beforeend',`<option value="${esc(n)}">`)}};
