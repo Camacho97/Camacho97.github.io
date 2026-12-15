@@ -38,16 +38,19 @@
     let off=null;try{off=JSON.parse(localStorage.getItem(OFFK)||'null')}catch(e){}
     const {data,error}=await sb.auth.getSession();me=data.session?data.session.user:null;
     if(!me){ /* sin cobertura y con la sesión caducada: se usa la última cuenta aprobada en este dispositivo */
-      if(off&&(!navigator.onLine||(error&&deRed(error)))){me={id:off.uid,email:off.email};prof={role:off.role,name:off.name};OFFLINE=true}
+      if(off&&(!navigator.onLine||(error&&deRed(error)))){me={id:off.uid,email:off.email};prof={role:off.role,name:off.name,apps:off.apps||['planta','cambios','personal']};OFFLINE=true}
       return}
     try{const last=localStorage.getItem('nube_uid');if(last&&last!==me.id){limpiar();await borrarCopia();off=null}localStorage.setItem('nube_uid',me.id)}catch(e){}
-    const r=await sb.from('profiles').select('user_id,name,role').eq('user_id',me.id).maybeSingle();
-    if(r.error&&off&&off.uid===me.id&&deRed(r.error)){prof={role:off.role,name:off.name};OFFLINE=true}
-    else{prof=r.data||{role:'pendiente',name:''};
-      try{if(['lector','colaborador','admin'].includes(prof.role))localStorage.setItem(OFFK,JSON.stringify({uid:me.id,email:me.email,role:prof.role,name:prof.name||''}));else localStorage.removeItem(OFFK)}catch(e){}}
+    const r=await sb.from('profiles').select('user_id,name,role,apps').eq('user_id',me.id).maybeSingle();
+    if(r.error&&off&&off.uid===me.id&&deRed(r.error)){prof={role:off.role,name:off.name,apps:off.apps||['planta','cambios','personal']};OFFLINE=true}
+    else{prof=r.data||{role:'pendiente',name:'',apps:[]};
+      try{if(['lector','colaborador','admin'].includes(prof.role))localStorage.setItem(OFFK,JSON.stringify({uid:me.id,email:me.email,role:prof.role,name:prof.name||'',apps:prof.apps||[]}));else localStorage.removeItem(OFFK)}catch(e){}}
   }catch(e){console.warn('Supabase:',e.message||e)}})();
   const miembro=()=>!!prof&&['lector','colaborador','admin'].includes(prof.role);
   const escribe=()=>!!prof&&['colaborador','admin'].includes(prof.role);
+  /* a qué apps entra la cuenta (lo da un administrador; los administradores entran en todas). Supabase lo aplica también a los datos. */
+  const APPN={planta:'Planta',cambios:'Turnos',personal:'Mi espacio'};
+  const tieneApp=a=>miembro()&&(prof.role==='admin'||(prof.apps||[]).includes(a));
   const fail=e=>{throw new Error(e&&e.message||String(e))};
   const avatar=n=>{const c=h((String(n||'?').trim()[0]||'?').toUpperCase());
     return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="20" fill="#0b6e7f"/><text x="20" y="26" font-family="sans-serif" font-size="18" text-anchor="middle" fill="#fff">${c}</text></svg>`)};
@@ -154,17 +157,31 @@
   async function gate(target){await ready;
     if(!on){const v=target||document.getElementById('view');v.innerHTML='<div class="empty"><b>Falta configurar las cuentas</b>Rellena config.js con los datos de Supabase (ver LEEME).</div>';return false}
     if(RECOVERY&&me){sel0();nuevaClave(target||document.getElementById('view'));return false}
-    if(me&&miembro())return true;loginView(target);return false}
+    if(me&&miembro()){if(!window.APP||tieneApp(window.APP))return true;sinAcceso(target||document.getElementById('view'),window.APP);return false}
+    loginView(target);return false}
+  function sinAcceso(v,app){sel0();for(const id of ['title','sub']){const e=document.getElementById(id);if(e)e.textContent=''}
+    const otras=Object.keys(APPN).filter(tieneApp);
+    v.innerHTML=`<div class="login"><div class="lbrand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><div><b>Operación</b><small>C.N. Vandellòs II · Acceso</small></div></div><div class="chf"><h3>Sin acceso a ${h(APPN[app]||app)}</h3>
+      <div class="meta">Tu cuenta (<b>${h(me.email)}</b>) no tiene acceso a esta app. Pídeselo a un administrador; cuando te lo dé, pulsa «Comprobar de nuevo».</div>
+      <button class="go" type="button" id="nrec">Comprobar de nuevo</button>${otras.length?`<a class="lnk" href="${h(INICIO)}" style="display:block;margin-top:10px;text-align:center">Ir a mis apps: ${otras.map(a=>h(APPN[a])).join(', ')}</a>`:''}<button type="button" id="nout" style="margin-top:8px">Cerrar sesión</button></div></div>`;
+    v.querySelector('#nrec').onclick=()=>location.reload();v.querySelector('#nout').onclick=logout}
 
   /* ---------- administración de cuentas ---------- */
   async function usersUI(box,prev){if(!box||!sb)return;box.innerHTML=prev||'<div class="pad meta">Cargando…</div>'; /* se deja lo anterior mientras carga: así no salta la pantalla */
     const {data,error}=await sb.rpc('admin_users');if(error){box.innerHTML=`<div class="pad meta">No se pudo cargar la lista: ${h(error.message)}</div>`;return}
     data.sort((a,b)=>(a.role==='pendiente'?0:1)-(b.role==='pendiente'?0:1)||String(a.name||a.email).localeCompare(String(b.name||b.email),'es'));
     const np=data.filter(u=>u.role==='pendiente').length;
-    box.innerHTML=(np?`<div class="pad meta"><b>${np}</b> cuenta${np===1?'':'s'} pendiente${np===1?'':'s'} de aprobar.</div>`:'')+data.map(u=>`<div class="urow" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="nm">${h(u.name||'Sin nombre')}${u.user_id===me.id?' (tú)':''}</div><div class="meta">${h(u.email||'')}</div></div>
+    const appsH=u=>u.role==='admin'?'<div class="meta uapps">Todas las apps (administrador)</div>'
+      :`<div class="uapps" role="group" aria-label="Apps de ${h(u.name||u.email)}">${Object.keys(APPN).map(a=>`<button type="button" class="chip" data-ua="${h(u.user_id)}" data-app="${a}" aria-pressed="${(u.apps||[]).includes(a)}">${APPN[a]}</button>`).join('')}</div>`;
+    box.innerHTML=(np?`<div class="pad meta"><b>${np}</b> cuenta${np===1?'':'s'} pendiente${np===1?'':'s'} de aprobar.</div>`:'')+data.map(u=>`<div class="urow" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="nm">${h(u.name||'Sin nombre')}${u.user_id===me.id?' (tú)':''}</div><div class="meta">${h(u.email||'')}</div>${appsH(u)}</div>
       <select data-u="${h(u.user_id)}" aria-label="Rol de ${h(u.name||u.email)}" style="width:auto" ${u.user_id===me.id?'disabled':''}>${Object.keys(NOMBRE).map(k=>`<option value="${k}" ${k===u.role?'selected':''}>${NOMBRE[k]}</option>`).join('')}</select></div>`).join('')+'<div class="pad meta" id="nusm" role="status"></div>';
     box.querySelectorAll('select[data-u]').forEach(s=>s.onchange=async()=>{s.disabled=true;const {error}=await sb.rpc('set_role',{p_user:s.dataset.u,p_role:s.value});
-      box.querySelector('#nusm').textContent=error?'No se pudo cambiar: '+error.message:'Rol guardado.';s.disabled=false})}
+      box.querySelector('#nusm').textContent=error?'No se pudo cambiar: '+error.message:'Rol guardado.';s.disabled=false;if(!error)usersUI(box,box.innerHTML)});
+    box.querySelectorAll('[data-ua]').forEach(b=>b.onclick=async()=>{const uid=b.dataset.ua,u=data.find(x=>x.user_id===uid);if(!u)return;
+      const on=b.getAttribute('aria-pressed')!=='true',nuevo=Object.keys(APPN).filter(a=>a===b.dataset.app?on:(u.apps||[]).includes(a));
+      b.disabled=true;const {error}=await sb.rpc('set_apps',{p_user:uid,p_apps:nuevo});b.disabled=false;
+      if(!error){u.apps=nuevo;b.setAttribute('aria-pressed',String(on))}
+      box.querySelector('#nusm').textContent=error?'No se pudo cambiar: '+error.message:`${u.name||u.email}: ${nuevo.length?'acceso a '+nuevo.map(a=>APPN[a]).join(', '):'sin acceso a ninguna app'}.`})}
 
   /* ---------- datos de planta (almacén privado) ---------- */
   const COLS={electri:18,valvulas:10,telefonos:3};
@@ -207,7 +224,7 @@
       ok.push(n+' ('+d.length.toLocaleString('es-ES')+')')}
     return 'Datos cargados: '+ok.join(', ')}
 
-  window.NUBE={on,BLANK,ready,miembro,gate,inicio:INICIO,login:loginView,logout,usersUI,planta,subirPlanta,offlineUI,
+  window.NUBE={on,BLANK,ready,miembro,gate,tieneApp,inicio:INICIO,login:loginView,logout,usersUI,planta,subirPlanta,offlineUI,
     sinConexion:()=>OFFLINE||!navigator.onLine,
     email:()=>me?me.email:'',
     async setName(n){if(!sb||!me)return;const {error}=await sb.rpc('set_my_name',{p_name:n});if(!error&&prof)prof.name=n},

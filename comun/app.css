@@ -592,4 +592,8 @@ body.noscroll{overflow:hidden}
 /* Correos de aviso */
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .mrow .meta{overflow-wrap:anywhere}
-.mailbtn{display:block;margin-top:8px;text-align:center;padding:10px;border-radius:9px;border:1px solid var(--accent);color:var(--pri,var(--accent));text-decoration:none;font-weight:600}
+.mailbtn{display:block;margin-top:8px;text-align:center;padding:10px;border-radius:9px;border:1px solid var(--accent);color:var(--pri,var(--accent));text-decoration:none;font-weight:600}/* acceso por app (Administración → Cuentas y permisos) */
+.uapps{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.uapps .chip{padding:4px 11px;font-size:.8rem;border:1px solid var(--line);cursor:pointer;color:var(--muted)}
+.uapps .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.uapps .chip[aria-pressed="true"]::before{content:"✓ "}

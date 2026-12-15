@@ -19,7 +19,7 @@ const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
   const close=()=>{if(m){m.remove();m=null;b.setAttribute('aria-expanded','false')}};
   b.onclick=e=>{e.stopPropagation();if(m){close();return}
     m=document.createElement('nav');m.className='apps-m';m.setAttribute('aria-label','Apps');
-    m.innerHTML=L.map(([k,n,d,i])=>`<a href="../${k}/" ${k===APP?'aria-current="page"':''}><i>${i}</i><span><b>${n}</b><small>${d}</small></span></a>`).join('')+
+    m.innerHTML=L.filter(([k])=>k===APP||!window.NUBE||!NUBE.tieneApp||NUBE.tieneApp(k)).map(([k,n,d,i])=>`<a href="../${k}/" ${k===APP?'aria-current="page"':''}><i>${i}</i><span><b>${n}</b><small>${d}</small></span></a>`).join('')+
       `<hr><a href="../"><i>${S('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>')}</i><span><b>Inicio</b><small>Portada con las tres apps</small></span></a>`;
     document.body.append(m);b.setAttribute('aria-expanded','true');const cur=m.querySelector('[aria-current]')||m.querySelector('a');cur.focus()};
   document.addEventListener('click',e=>{if(m&&!m.contains(e.target))close()});
