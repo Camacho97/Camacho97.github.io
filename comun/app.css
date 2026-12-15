@@ -597,3 +597,55 @@ body.noscroll{overflow:hidden}
 .uapps .chip{padding:4px 11px;font-size:.8rem;border:1px solid var(--line);cursor:pointer;color:var(--muted)}
 .uapps .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .uapps .chip[aria-pressed="true"]::before{content:"✓ "}
+
+
+/* ==== v10: diseño de Stitch («Operación — C.N. Vandellòs II») ====
+   Inter + Source Code Pro, colores de turno vivos, celdas del calendario con barra de código,
+   esquinas de 10–12 px y botones de cabecera cuadrados. Va encima de v9: solo cambia el aspecto. */
+:root[data-ui]{--sans:"Inter",system-ui,sans-serif;--mono:"Source Code Pro",ui-monospace,monospace;--disp:"Inter",system-ui,sans-serif;
+ --hol:#8DD0EB;
+ --cMb:#FCD34D;--cMf:#1F1600;--cTb:#FCB978;--cTf:#2D1600;--cNb:#2563EB;--cNf:#FFFFFF;--cRb:#C084FC;--cRf:#1E0B36;--cIb:#2DD4BF;--cIf:#042F2E;
+ --cCb:#A3E635;--cCf:#1A2E05;--cFb:#818CF8;--cFf:#0F172A;--cVb:#4ADE80;--cVf:#052E16;--cPb:#FB7185;--cPf:#3B0712}
+:root[data-ui="dark"]{--c_b:#334155;--c_f:#E2ECFC}
+:root[data-ui="light"]{--c_b:#DBE4E9;--c_f:#4C5A66;--hol:#0EA5E9}
+.c-P{--hb:var(--cPb);--hf:var(--cPf)}
+body{font:14px/1.45 var(--sans);letter-spacing:0}
+h1{font:700 1.5rem/1.25 var(--sans);letter-spacing:-.015em}
+h2,h3.sec{font:600 1rem/1.4 var(--sans);margin:20px 0 8px}
+.card>h3,.grp>summary,.roles b,.chf b,.monthnav strong,.login .chf h3,.lbrand b,.brand b{font-family:var(--sans)}
+/* cabecera fija y barra inferior sobre «surface» */
+.appbar{background:var(--surface)}
+.icb,.avb{width:36px;height:36px;border-radius:10px;background:var(--surface2);border:1px solid var(--line)}
+.icb svg{width:18px;height:18px}
+.bell em{background:var(--signal)!important;color:#2D1600;font-family:var(--mono)}
+nav.tabs{background:var(--surface)}
+nav.tabs button{font:500 .75rem var(--sans)}
+/* superficies: 12 px; botones y campos: 10 px */
+.item,.hoy,.box,.grp,.req,.stat,.chf,.flist,.adm,.year,.cuad,.pay,.card,.tile2,.empty-card,.nhero,.roles div,.drow,.editor,.login .chf{border-radius:12px}
+input,select,textarea,.btns button,.monthnav button,.fbtn,.more,.mine,.bprim,.chf button.go,.nh3 button,.nopts button,.htile,.nh2 div,.vtile,.pgrid button,.teams button{border-radius:10px}
+.seg{border-radius:12px}.seg button{border-radius:8px}
+.teams button{border-radius:999px}
+/* turnos: leyenda con chips */
+.dots i{width:16px;height:12px;border-radius:3px;background:var(--hb)}
+.dots i.fz{background:none;border:2px solid var(--hol)}
+.htile b.n{color:#60A5FA}
+:root[data-ui="light"] .htile b.n{color:#1D4ED8}
+/* calendario del mes: celda neutra con el número arriba y barra de color con el código */
+.cal{gap:4px}
+.cal .dow{font:600 .75rem var(--mono)}
+.day{background:var(--surface2)!important;color:var(--fg)!important;border:2px solid transparent;border-radius:6px;aspect-ratio:auto;min-height:54px;padding:4px;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:4px}
+.day b{font:600 .75rem var(--mono);text-align:center;color:var(--muted)!important}
+.day i{display:block;align-self:stretch;font:600 .75rem/1 var(--mono);font-style:normal;opacity:1;text-align:center;padding:5px 0;border-radius:5px;background:var(--hb,var(--c_b));color:var(--hf,var(--c_f));min-height:22px}
+.day:not([class*="c-"]) i:empty::before{content:"L"}
+.day i sup{font-size:.6rem;padding:0 3px;border-radius:3px;margin-left:2px;background:var(--hb);color:var(--hf);vertical-align:top}
+.day.today{background:var(--surface4)!important;outline:2px solid var(--pri);outline-offset:0}
+.day.today b{color:var(--pri)!important}
+.day.fest{border-color:var(--hol)}
+.day.fest b{color:var(--fg)!important;font-weight:700}
+.day.fest::before{display:none}
+.day.swap{box-shadow:none;border-color:var(--ok)}
+.day.sel{outline:2px solid var(--fg);outline-offset:0}
+@media (min-width:768px){.day{min-height:64px}.day i{padding:7px 0;font-size:.85rem}}
+/* estados y etiquetas */
+.st{font-family:var(--sans)}
+.chip,.type{font-family:var(--mono)}
