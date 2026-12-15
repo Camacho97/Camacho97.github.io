@@ -907,10 +907,11 @@ const normP=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[̀-
 function retPrev(m,d){if(d>1)return (vget(m)[d-1]||{}).ret;
   if(m>0)return (vget(m-1)[dim(m-1)]||{}).ret; return (store.get('var'+(YEAR-1)+'-11',{})[31]||{}).ret}
 function retAuto(m,d,r){const we=retWE(m,d),p=retPrev(m,d),same=!!(p&&r.por&&normP(p.por)===normP(r.por));
-  return {llam:we||!same?1:0,he175:we?(+r.h||8):0.75,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
+  const h=+r.h||8, tb=turnMult(m,d);
+  return {llam:we||!same?1:0,he175:we?h:0.75,turno:h>=12?tb*1.5:tb,tb,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
 function retRecalc(m){const run=mm=>{const X=vget(mm);let ch=false;
     for(let d=1;d<=dim(mm);d++){const e=X[d];if(!e||!e.ret||e.ret.man)continue;const a=retAuto(mm,d,e.ret);
-      if((e.llam||0)!==a.llam||e.he175!==a.he175){if(a.llam)e.llam=a.llam;else delete e.llam;e.he175=a.he175;ch=true}}
+      if((e.llam||0)!==a.llam||e.he175!==a.he175||e.turno!==a.turno){if(a.llam)e.llam=a.llam;else delete e.llam;e.he175=a.he175;e.turno=a.turno;ch=true}}
     if(ch)store.set('var'+YEAR+'-'+mm,X)};
   run(m);if(m<11)run(m+1)}
 function variablesView(){
@@ -935,10 +936,10 @@ function variablesView(){
   <div class="vleg">${VICO.map(g=>`<span><span class="vi">${g.svg}</span>${g.l}</span>`).join('')}<span><span class="vi">${VNOTE}</span>Nota</span></div>
   ${(()=>{const RE=Object.keys(D).map(Number).filter(d=>D[d]&&D[d].ret).sort((a,b)=>a-b);let ny=0;for(let mm=0;mm<12;mm++){const X=vget(mm);for(const d in X)if(X[d]&&X[d].ret)ny++}
     const DW=['dom','lun','mar','mié','jue','vie','sáb'];
-    const rows=RE.map(d=>{const e=D[d],r=e.ret;return `<tr data-rd="${d}" style="cursor:pointer"><td>${DW[new Date(YEAR,vm,d).getDay()]} ${d}${retWE(vm,d)?' <span class="meta">fest.</span>':''}</td><td style="text-align:left">${esc(r.por||'—')}</td><td>${esc(r.t||'')}</td><td>${e.llam?'Sí':'No'}</td><td>${nx(e.he175||0)} h${r.man?' ✎':''}</td></tr>`}).join('');
-    const tl=RE.reduce((s,d)=>s+(D[d].llam||0),0),th=RE.reduce((s,d)=>s+(D[d].he175||0),0);
+    const rows=RE.map(d=>{const e=D[d],r=e.ret;return `<tr data-rd="${d}" style="cursor:pointer"><td>${DW[new Date(YEAR,vm,d).getDay()]} ${d}${retWE(vm,d)?' <span class="meta">fest.</span>':''}</td><td style="text-align:left">${esc(r.por||'—')}</td><td>${esc(r.t||'')}</td><td>${e.llam?'Sí':'No'}</td><td>${nx(e.he175||0)} h</td><td>${nx(e.turno||0)}${r.man?' ✎':''}</td></tr>`}).join('');
+    const tl=RE.reduce((s,d)=>s+(D[d].llam||0),0),th=RE.reduce((s,d)=>s+(D[d].he175||0),0),tt=RE.reduce((s,d)=>s+(D[d].turno||0),0);
     return `<div class="card rcard"><h3>Entradas de retén <span class="meta">${RE.length} este mes · ${ny} en ${YEAR}</span></h3>
-    ${RE.length?`<div style="overflow-x:auto"><table class="atab"><tr><th>Día</th><th style="text-align:left">Por quién</th><th>Turno</th><th>Llamada</th><th>H. extra</th></tr>${rows}<tr class="tot"><td>Total</td><td></td><td></td><td>${tl}</td><td>${nx(Math.round(th*100)/100)} h</td></tr></table></div>`
+    ${RE.length?`<div style="overflow-x:auto"><table class="atab"><tr><th>Día</th><th style="text-align:left">Por quién</th><th>Turno</th><th>Llam.</th><th>H. extra</th><th>Turnos</th></tr>${rows}<tr class="tot"><td>Total</td><td></td><td></td><td>${tl}</td><td>${nx(Math.round(th*100)/100)} h</td><td>${nx(tt)}</td></tr></table></div>`
     :'<p class="meta" style="margin:0">Cuando entres un día de retén, toca ese día (R) en el calendario y marca «He entrado». La llamada y las horas extra se calculan solas.</p>'}</div>`})()}
   <div id="dsh"></div>
   <p class="note">Toca un día del calendario y apunta lo que se debe cobrar con los botones − y +. Las unidades de cada concepto se suman solas en la pestaña Nómina. "Rellenar" pone turnos cerrados (1 en laborable, 2 en sábado o domingo, 3 en festivo entre semana), nocturnas (8 h en noche) y retenes según tu calendario, sin tocar los días que ya tienen datos.</p>`;
@@ -965,9 +966,9 @@ function sheet(){
   const retH=(c==='R'||r)?`<div class="retbox"><div class="rhead"><b>Entrada de retén</b><button id="rtog" aria-pressed="${!!r}">${r?'✓ He entrado':'He entrado'}</button></div>
    ${r?`<div class="rtwo"><label>Por quién<input id="rpor" list="retpl" maxlength="60" autocomplete="off" value="${esc(r.por||'')}" placeholder="Nombre del compañero"></label>
    <label>Turno que cubres<select id="rt">${['M','T','N'].map(x=>`<option value="${x}" ${r.t===x?'selected':''}>${LEG[x]}</option>`).join('')}</select></label></div>
-   ${we?`<label>Horas trabajadas<input id="rh" type="number" inputmode="decimal" min="0.5" max="24" step="0.5" value="${+r.h||8}"></label>`:''}<datalist id="retpl"></datalist>
-   <p class="rres"><b>${a.llam?'Cuenta como llamada':'No cuenta como llamada'}</b>: ${esc(a.why)}.<br>Horas extra: <b>${fmt(a.he175)} h</b> ${we?'(festivo o fin de semana: todas las horas)':'(laborable: 0,75 h)'}.</p>
-   ${r.man?`<p class="rres">Has cambiado la llamada o las horas extra a mano. <button id="rrc" class="lnk">Volver al cálculo automático</button></p>`:''}`
+   <label>Horas trabajadas<input id="rh" type="number" inputmode="decimal" min="0.5" max="24" step="0.5" value="${+r.h||8}"></label><datalist id="retpl"></datalist>
+   <p class="rres"><b>${a.llam?'Cuenta como llamada':'No cuenta como llamada'}</b>: ${esc(a.why)}.<br>Horas extra: <b>${fmt(a.he175)} h</b> ${we?'(festivo o fin de semana: todas las horas)':'(laborable: 0,75 h)'}.<br>Turnos cerrados: <b>${fmt(a.turno)}</b> (${a.tb===1?'laborable: 1':a.tb===2?'fin de semana: 2':'festivo entre semana: 3'}${a.turno!==a.tb?', ×1,5 por 12 h':''}).</p>
+   ${r.man?`<p class="rres">Has cambiado la llamada, las horas extra o los turnos a mano. <button id="rrc" class="lnk">Volver al cálculo automático</button></p>`:''}`
    :'<p class="meta" style="margin:6px 0 0">Si te han llamado este día, márcalo: se apuntan solas la llamada y las horas extra.</p>'}</div>`:'';
   box.innerHTML=`<div class="vback"></div><div class="editor dsheet vsheet" role="dialog" aria-label="Variables del día"><div class="grab"></div><button class="x" aria-label="Cerrar">×</button><strong>${DN[new Date(YEAR,vm,vd).getDay()]} ${vd} de ${MESES[vm]}</strong> <span class="meta">· ${LEG[c||'_']}</span>
    ${retH}<div class="srows">${DCON.map(x=>`<div class="srow"><span>${x.l}</span><div class="step"><button data-k="${x.k}" data-a="-" aria-label="Menos ${x.l}">−</button><output>${e[x.k]?fmt(e[x.k]):'0'}${x.u&&e[x.k]?' '+x.u:''}</output><button data-k="${x.k}" data-a="+" aria-label="Más ${x.l}">+</button></div></div>`).join('')}</div>
@@ -979,11 +980,11 @@ function sheet(){
   box.querySelector('.x').onclick=()=>{vd=null;vScroll=0;variablesView()};
   box.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const x=DCON.find(y=>y.k===b.dataset.k);const o={...(vget(vm)[vd]||{})};
     let val=(o[x.k]||0)+(b.dataset.a==='+'?x.step:-x.step);val=Math.max(0,Math.min(x.max,Math.round(val*4)/4));if(val)o[x.k]=val;else delete o[x.k];
-    if(o.ret&&(x.k==='llam'||x.k==='he175'))o.ret={...o.ret,man:true};save(o)});
+    if(o.ret&&(x.k==='llam'||x.k==='he175'||x.k==='turno'))o.ret={...o.ret,man:true};save(o)});
   const cur=()=>({...(vget(vm)[vd]||{})});
   const setRet=p=>{const o=cur();o.ret={...o.ret,...p};save(o)};
   if($('#rtog'))$('#rtog').onclick=()=>{const o=cur();
-    if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada y sus horas extra.'))return;delete o.ret;delete o.llam;delete o.he175}
+    if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada, sus horas extra y sus turnos.'))return;delete o.ret;delete o.llam;delete o.he175;delete o.turno}
     else{const t=[...'MTN'].find(x=>x===c)||'M';o.ret={por:'',t,h:8}}
     save(o)};
   if($('#rpor'))$('#rpor').onchange=ev=>setRet({por:ev.target.value.trim()});
