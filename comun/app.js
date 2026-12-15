@@ -685,7 +685,7 @@ const CONCEPTOS=[
 function sugeridas(m){
   const first=(new Date(YEAR,m,1).getDay()+6)%7; let tn=0,nn=0,rl=0,rf=0;
   for(let d=1;d<=dim(m);d++){const wd=(first+d-1)%7;
-    [code(m,d),code2(m,d)].filter(Boolean).forEach(c=>{if('MTN'.includes(c))tn+=turnMult(m,d); if(c==='N')nn++; if(c==='R'){wd>=5||isFest(m,d)?rf++:rl++}})}
+    [code(m,d),code2(m,d)].filter(Boolean).forEach(c=>{if('MTN'.includes(c)||vacI(m,d,c))tn+=turnMult(m,d); if(c==='N')nn++; if(c==='R'){wd>=5||isFest(m,d)?rf++:rl++}})}
   return {efic:m===9?1:0,turno:tn,noct:nn*8,rl,rf,extra:[1,4,7,10].includes(m)?1:0};
 }
 let nm=(()=>{const n=new Date();return n.getFullYear()===YEAR?n.getMonth():1})(), showSet=false;
@@ -890,15 +890,24 @@ const VICO=[
  {k:['km'],l:'Km',svg:SV('<path d="M4 16l2-6h12l2 6v3H4z"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/>')},
  {k:['dieta','cfe'],l:'Dieta / fiestas',svg:SV('<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10"/>')}];
 const VNOTE=SV('<path d="M4 20h4L19 9l-4-4L4 16z"/>');
-const vget=m=>store.get('var'+YEAR+'-'+m,{});
-function dailyTotals(m){const D=vget(m),t={},n={};
-  for(const d in D)for(const k in D[d]){const v=D[d][k];if(k!=='nota'&&typeof v==='number'&&v){t[k]=(t[k]||0)+v;n[k]=(n[k]||0)+1}}
+/* Variables del día: lo guardado (vraw) son solo tus cambios; lo demás sale solo del calendario (autoDay).
+   Un valor guardado manda sobre el del calendario, también un 0. */
+const vraw=m=>store.get('var'+YEAR+'-'+m,{});
+function veff(m,keep0){const X=vraw(m),o={};
+  for(let d=1;d<=dim(m);d++){const a=autoDay(m,d),s=X[d];if(!s&&!Object.keys(a).length)continue;const e={...a,...(s||{})};
+    if(!keep0)for(const k in e)if(e[k]===0)delete e[k];o[d]=e}
+  return o}
+const vget=m=>veff(m,false);
+function dailyTotals(m){const D=veff(m,true),t={},n={};
+  for(const d in D)for(const k in D[d]){const v=D[d][k];if(k!=='nota'&&typeof v==='number'){t[k]=(t[k]||0)+v;if(v)n[k]=(n[k]||0)+1}}
   return {t,n}}
-let vm=(()=>{const n=new Date();return n.getFullYear()===YEAR?n.getMonth():1})(), vd=null, vconfirm=false;
+let vm=(()=>{const n=new Date();return n.getFullYear()===YEAR?n.getMonth():1})(), vd=null;
 /* turnos cerrados por turno trabajado: festivo entre semana 3, fin de semana 2, laborable 1 */
 const turnMult=(m,d)=>isWE(m,d)?2:isFest(m,d)?3:1;
+/* vacaciones pedidas en un día de intensiva: se cobra el turno igual */
+const vacI=(m,d,c)=>c==='V'&&baseCode(m,d)==='I';
 function autoDay(m,d){const we=isWE(m,d)||isFest(m,d),o={};
-  [code(m,d),code2(m,d)].filter(Boolean).forEach(c=>{if('MTN'.includes(c))o.turno=(o.turno||0)+turnMult(m,d); if(c==='N')o.noct=(o.noct||0)+8; if(c==='R')o[we?'rf':'rl']=1});return o}
+  [code(m,d),code2(m,d)].filter(Boolean).forEach(c=>{if('MTN'.includes(c)||vacI(m,d,c))o.turno=(o.turno||0)+turnMult(m,d); if(c==='N')o.noct=(o.noct||0)+8; if(c==='R')o[we?'rf':'rl']=1});return o}
 /* Entradas de retén (e.ret={por,t,h,man}):
    - llamada si es sábado, domingo o festivo, o si el día anterior no cubrías a esa misma persona;
    - horas extra: 0,75 h en laborable; en sábado, domingo o festivo, todas las horas trabajadas. */
@@ -910,7 +919,7 @@ function retPrev(m,d){if(d>1)return (vget(m)[d-1]||{}).ret;
 function retAuto(m,d,r){const we=retWE(m,d),p=retPrev(m,d),same=!!(p&&r.por&&normP(p.por)===normP(r.por));
   const h=+r.h||8, tb=turnMult(m,d);
   return {llam:we||!same?1:0,he175:we?h:0.75,turno:h>=12?tb*1.5:tb,tb,dieta:we?1:0,km:we?retKm():0,why:we?'es sábado, domingo o festivo':same?'el día anterior ya cubrías a '+r.por.trim():!p?'el día anterior no entraste de retén':r.por?'el día anterior no cubrías a '+r.por.trim():'escribe por quién entras'}}
-function retRecalc(m){const run=mm=>{const X=vget(mm);let ch=false;
+function retRecalc(m){const run=mm=>{const X=vraw(mm);let ch=false;
     for(let d=1;d<=dim(mm);d++){const e=X[d];if(!e||!e.ret||e.ret.man)continue;const a=retAuto(mm,d,e.ret);
       if(['llam','he175','turno','dieta','km'].some(k=>(e[k]||0)!==a[k])){['llam','he175','turno','dieta','km'].forEach(k=>{if(a[k])e[k]=a[k];else delete e[k]});ch=true}}
     if(ch)store.set('var'+YEAR+'-'+mm,X)};
@@ -931,8 +940,7 @@ function variablesView(){
   v.innerHTML=`<div class="monthnav"><button id="pv" aria-label="Mes anterior">←</button><strong>${MESES[vm]} ${YEAR}</strong><button id="nx" aria-label="Mes siguiente">→</button></div>
   ${(()=>{const g=k=>T.t[k]||0;const tl=[['Turnos',g('turno')],['Nocturnas',fmt(g('noct'))+' h'],['Retenes',g('rl')+g('rf')],['Llamadas',g('llam')],['H. extra',fmt(g('he175')+g('he100'))],['Km',g('km')],['Dietas',g('dieta')]];
     return `<div class="vtiles">${tl.slice(0,6).map(([l,x])=>`<div class="vtile"><span>${l}</span><b>${x}</b></div>`).join('')}</div>`})()}
-  <button class="bprim" id="af"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>${vconfirm?'Pulsa de nuevo para rellenar':'Rellenar mes desde calendario'}</button>
-  <div class="btns"><button id="gn">Ver en nómina</button><button id="cpv">Copiar para Excel</button></div><div id="cpvb"></div>
+ <div class="btns"><button id="gn">Ver en nómina</button><button id="cpv">Copiar para Excel</button></div><div id="cpvb"></div>
   <div class="vcal">${cells}</div>
   <div class="vleg">${VICO.map(g=>`<span><span class="vi">${g.svg}</span>${g.l}</span>`).join('')}<span><span class="vi">${VNOTE}</span>Nota</span></div>
   ${(()=>{const RE=Object.keys(D).map(Number).filter(d=>D[d]&&D[d].ret).sort((a,b)=>a-b);let ny=0;for(let mm=0;mm<12;mm++){const X=vget(mm);for(const d in X)if(X[d]&&X[d].ret)ny++}
@@ -943,17 +951,14 @@ function variablesView(){
     ${RE.length?`<div style="overflow-x:auto"><table class="atab"><tr><th>Día</th><th style="text-align:left">Por quién</th><th>Turno</th><th>Llam.</th><th>H. extra</th><th>Turnos</th></tr>${rows}<tr class="tot"><td>Total</td><td></td><td></td><td>${tl}</td><td>${nx(Math.round(th*100)/100)} h</td><td>${nx(tt)}</td></tr></table></div>`
     :'<p class="meta" style="margin:0">Cuando entres un día de retén, toca ese día (R) en el calendario y marca «He entrado». La llamada y las horas extra se calculan solas.</p>'}</div>`})()}
   <div id="dsh"></div>
-  <p class="note">Toca un día del calendario y apunta lo que se debe cobrar con los botones − y +. Las unidades de cada concepto se suman solas en la pestaña Nómina. "Rellenar" pone turnos cerrados (1 en laborable, 2 en sábado o domingo, 3 en festivo entre semana), nocturnas (8 h en noche) y retenes según tu calendario, sin tocar los días que ya tienen datos.</p>`;
-  navMes(()=>vm,m=>{vm=m;vd=null;vconfirm=false},()=>variablesView());
+  <p class="note">Toca un día del calendario y apunta lo que se debe cobrar con los botones − y +. Las unidades de cada concepto se suman solas en la pestaña Nómina. Cada día sale solo de tu calendario: turnos cerrados (1 en laborable, 2 en sábado o domingo, 3 en festivo entre semana; también en vacaciones pedidas en días de intensiva), nocturnas (8 h en noche) y retenes. Si cambias algo a mano, manda lo tuyo; «Volver a lo del calendario» lo deshace.</p>`;
+  navMes(()=>vm,m=>{vm=m;vd=null},()=>variablesView());
   $('#gn').onclick=()=>{nm=vm;go('nomina')};
   $('#cpv').onclick=()=>{const X=vget(vm),DW=['dom','lun','mar','mié','jue','vie','sáb'];
     const L=[['Fecha','Día','Turno','Festivo',...DCON.map(x=>x.l+(x.u?' ('+x.u+')':'')),'Nota'].join('\t')];
     for(let d=1;d<=dim(vm);d++){const e=X[d]||{};L.push([`${String(d).padStart(2,'0')}/${String(vm+1).padStart(2,'0')}/${YEAR}`,DW[new Date(YEAR,vm,d).getDay()],raw(vm,d).trim(),festName(vm,d),...DCON.map(x=>e[x.k]?nx(e[x.k]):''),(e.nota||'').replace(/[\t\n]/g,' ')].join('\t'))}
     L.push(['Total','','','',...DCON.map(x=>T.t[x.k]?nx(T.t[x.k]):''),''].join('\t'));
     copyText(L.join('\n'),$('#cpv'),$('#cpvb'))};
-  $('#af').onclick=()=>{if(!vconfirm){vconfirm=true;variablesView();return}
-    const X=vget(vm);for(let d=1;d<=dim(vm);d++){if(X[d]&&DCON.some(x=>X[d][x.k]))continue;const a=autoDay(vm,d);if(Object.keys(a).length)X[d]={...(X[d]||{}),...a}}
-    store.set('var'+YEAR+'-'+vm,X);vconfirm=false;variablesView()};
   v.querySelectorAll('.vday[data-d],tr[data-rd]').forEach(b=>b.onclick=()=>{vd=+(b.dataset.d||b.dataset.rd);variablesView()});
   if(vd)sheet();
 }
@@ -975,16 +980,16 @@ function sheet(){
   box.innerHTML=`<div class="vback"></div><div class="editor dsheet vsheet" role="dialog" aria-label="Variables del día"><div class="grab"></div><button class="x" aria-label="Cerrar">×</button><strong>${DN[new Date(YEAR,vm,vd).getDay()]} ${vd} de ${MESES[vm]}</strong> <span class="meta">· ${LEG[c||'_']}</span>
    ${retH}<div class="srows">${DCON.map(x=>`<div class="srow"><span>${x.l}</span><div class="step"><button data-k="${x.k}" data-a="-" aria-label="Menos ${x.l}">−</button><output>${e[x.k]?fmt(e[x.k]):'0'}${x.u&&e[x.k]?' '+x.u:''}</output><button data-k="${x.k}" data-a="+" aria-label="Más ${x.l}">+</button></div></div>`).join('')}</div>
    <label class="meta" for="dnote" style="display:block;margin-top:8px">Nota del día</label><textarea id="dnote" rows="2" placeholder="Ej.: llamada a las 3:00, cambio con J. Pérez…">${esc(e.nota||'')}</textarea>
-   <div class="btns"><button id="sa">Rellenar según turno</button><button id="sb">Borrar día</button><button id="sok" class="ok">Hecho</button></div></div>`;
+   <div class="btns"><button id="sa">Volver a lo del calendario</button><button id="sok" class="ok">Hecho</button></div></div>`;
   const nd=box.querySelector('.vsheet');if(vScroll)nd.scrollTop=vScroll;nd.onscroll=()=>{vScroll=nd.scrollTop};
   box.querySelector('.vback').onclick=box.querySelector('#sok').onclick=()=>{vd=null;vScroll=0;variablesView()};
-  const save=(o)=>{const X=vget(vm);if(Object.keys(o).length)X[vd]=o;else delete X[vd];store.set(key,X);retRecalc(vm);variablesView()};
+  const save=(o)=>{const X=vraw(vm);if(Object.keys(o).length)X[vd]=o;else delete X[vd];store.set(key,X);retRecalc(vm);variablesView()};
   box.querySelector('.x').onclick=()=>{vd=null;vScroll=0;variablesView()};
-  box.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const x=DCON.find(y=>y.k===b.dataset.k);const o={...(vget(vm)[vd]||{})};
-    let val=(o[x.k]||0)+(b.dataset.a==='+'?x.step:-x.step);val=Math.max(0,Math.min(x.max,Math.round(val*4)/4));if(val)o[x.k]=val;else delete o[x.k];
+  box.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const x=DCON.find(y=>y.k===b.dataset.k);const o={...(vraw(vm)[vd]||{})},ef=vget(vm)[vd]||{};
+    let val=(ef[x.k]||0)+(b.dataset.a==='+'?x.step:-x.step);val=Math.max(0,Math.min(x.max,Math.round(val*4)/4));if(val||autoDay(vm,vd)[x.k])o[x.k]=val;else delete o[x.k];
     if(o.ret&&['llam','he175','turno','dieta','km'].includes(x.k))o.ret={...o.ret,man:true};save(o)});
   if($('#rkm'))$('#rkm').onchange=ev=>{const k=Math.max(0,Math.min(999,Math.round(+ev.target.value||0)));store.set('varkm',k);for(let mm=0;mm<12;mm++)retRecalc(mm);variablesView()};
-  const cur=()=>({...(vget(vm)[vd]||{})});
+  const cur=()=>({...(vraw(vm)[vd]||{})});
   const setRet=p=>{const o=cur();o.ret={...o.ret,...p};save(o)};
   if($('#rtog'))$('#rtog').onclick=()=>{const o=cur();
     if(o.ret){if(!confirm('¿Quitar la entrada de retén de este día? Se borran también su llamada, horas extra, turnos, dieta y km.'))return;['ret','llam','he175','turno','dieta','km'].forEach(k=>delete o[k])}
@@ -997,9 +1002,8 @@ function sheet(){
   if($('#retpl')){const seen=new Set(),add=n=>{n=String(n||'').trim();if(n&&!seen.has(normP(n))){seen.add(normP(n));$('#retpl').insertAdjacentHTML('beforeend',`<option value="${esc(n)}">`)}};
     for(let mm=0;mm<12;mm++){const X=vget(mm);for(const d in X)if(X[d]&&X[d].ret)add(X[d].ret.por)}
     if(cloud.db&&typeof names==='function')names(Object.keys(US).filter(u=>u!==cloud.uid)).then(N=>{if(!$('#retpl'))return;for(const u in N)add(N[u]&&N[u].name)}).catch(()=>{})}
-  $('#dnote').onchange=ev=>{const o={...(vget(vm)[vd]||{})};const t=ev.target.value.trim();if(t)o.nota=t;else delete o.nota;save(o)};
-  $('#sa').onclick=()=>save({...(vget(vm)[vd]||{}),...autoDay(vm,vd)});
-  $('#sb').onclick=()=>save({});
+  $('#dnote').onchange=ev=>{const o=cur();const t=ev.target.value.trim();if(t)o.nota=t;else delete o.nota;save(o)};
+  $('#sa').onclick=()=>{const o=cur(),n={};if(o.ret){n.ret={...o.ret};delete n.ret.man}if(o.nota)n.nota=o.nota;save(n)};
 }
 
 /* ============ ADMINISTRACIÓN ============ */
