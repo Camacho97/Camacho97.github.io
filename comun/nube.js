@@ -136,7 +136,7 @@
       try{if(alta){const {data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{name:$$('#nln').value.trim()}}});if(error)throw error;
           if(!data.session){msg('Cuenta creada. Revisa tu correo para confirmarla y después entra.');$$('#nlb').disabled=false;return}}
         else{const {error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error)throw error}
-        location.href=INICIO}
+        location.replace(location.pathname+location.search)} /* se queda en la app donde estás: salir de su carpeta saca de la app instalada */
       catch(err){msg(/invalid login/i.test(err.message)?'Correo o contraseña incorrectos.':deRed(err)?'Sin conexión. Para entrar hace falta cobertura; después la app funciona sin ella.':err.message);$$('#nlb').disabled=false}}}
   async function logout(){try{await sb.auth.signOut()}catch(e){}limpiar();await borrarCopia();try{localStorage.removeItem('nube_uid')}catch(e){}location.reload()}
   /* Puerta de entrada: sin una cuenta aprobada no se muestra nada; en su lugar, inicio de sesión o aviso de cuenta pendiente. */
@@ -150,7 +150,7 @@
     $$('#ncf').onsubmit=async e=>{e.preventDefault();if($$('#nc1').value!==$$('#nc2').value){msg('Las dos contraseñas no coinciden.');return}
       $$('#ncb').disabled=true;msg('Guardando…');const {error}=await sb.auth.updateUser({password:$$('#nc1').value});
       if(error){msg(/different|same/i.test(error.message)?'La nueva contraseña tiene que ser distinta de la anterior.':'No se pudo guardar: '+error.message);$$('#ncb').disabled=false;return}
-      msg('Contraseña cambiada. Entrando…');location.replace(INICIO)}}
+      msg('Contraseña cambiada. Entrando…');location.replace(location.pathname+location.search)}}
   async function gate(target){await ready;
     if(!on){const v=target||document.getElementById('view');v.innerHTML='<div class="empty"><b>Falta configurar las cuentas</b>Rellena config.js con los datos de Supabase (ver LEEME).</div>';return false}
     if(RECOVERY&&me){sel0();nuevaClave(target||document.getElementById('view'));return false}
