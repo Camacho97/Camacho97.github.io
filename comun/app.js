@@ -480,7 +480,16 @@ function cuadView(){
 /* cambios/{uid} {items:{id:{f,de,a,con,ct,dv,a2,mo,team,t}}}: cada persona escribe solo el suyo.
    aprob/{uid} {d:{id:{e:'aprobado'|'rechazado',por,t}}}: solo administradores. */
 const CH={},AP={};let isAdmin=false,chSub=false,chMsg='';
-const CODES=['M','T','N','R','I','C','V','P','_'];
+const CODES=['M','T','N','R','I','C','F','V','P','_'];
+/* turno que tiene un compañero un día 'aaaa-mm-dd': cuadrante de su turno + sus cambios y ausencias ya autorizados. '' = libre; null = no se sabe */
+function partnerShift(uid,team,f){if(!f||!team||!OFF[+team])return null;const[y,m,d]=f.split('-').map(Number);if(!YEARS.includes(y))return null;
+  if(uid){for(const id in (CH[uid]||{})){const r=CH[uid][id];if(stOf(uid,id)!=='aprobado')continue;if(r.f===f)return r.a==='_'?'':r.a;if(r.dv===f&&r.a2)return r.a2==='_'?'':r.a2}
+    for(const u in CH)for(const id in CH[u]){const r=CH[u][id];if(r.cu!==uid||stOf(u,id)!=='aprobado')continue;if(r.f===f&&r.de)return r.de==='_'?'':r.de;if(r.dv===f&&r.de2)return r.de2==='_'?'':r.de2}
+    for(const id in (AUS[uid]||{})){const r=AUS[uid][id];if(ausSt(uid,id)==='aprobado'&&r.desde<=f&&f<=r.hasta)return r.tipo==='A'?(r.turno||'M'):(r.tipo||'V')}}
+  const sY=YEAR,sF=festOv;try{if(y!==YEAR){YEAR=y;festOv=store.get(fkey(),{})}const c=teamCode(+team,m-1,d);return c==='_'?'':c}finally{YEAR=sY;festOv=sF}}
+/* un cambio es un intercambio: ese día tú haces el turno de tu compañero y él el tuyo. '' si vale, o el motivo */
+function swapErr(mine,his,f){if(mine===null)return `No hay cuadrante para el ${fdate(f)}.`;if(his===null)return '';
+  if(mine===his)return `El ${fdate(f)} los dos tenéis ${shName(mine)}: no hay nada que cambiar.`;return ''}
 const cname=c=>c==='_'?'Libre':LEG[c]||c;
 /* estados: espera (falta que acepte el compañero) → pendiente (falta el administrador) → aprobado | rechazado */
 const ACC={},REL={},AVI={},AUS={},APA={},CFG={};let apCache=null;
@@ -562,11 +571,12 @@ async function cambView(){
   <form class="chf" id="chf" autocomplete="off">
     <label>Día<input type="date" id="cf" required min="${td}" value="${td}"></label>
     <div class="cur" id="ccur"></div>
-    <label>Quiero hacer<select id="ca">${opt('_')}</select></label>
     <label>Cambio con<select id="ccu"><option value="">Elige compañero…</option><option value="__otro">Otro (no usa la app)</option></select></label>
     <div class="two" id="cotro" hidden><label>Nombre<input id="ccon" maxlength="60" placeholder="Nombre"></label><label>Su turno<select id="cct"><option value="">—</option>${[1,2,3,4,5,6,7].filter(x=>x!==TEAM).map(x=>`<option>${x}</option>`).join('')}</select></label></div>
+    <label>Quiero hacer<select id="ca">${opt('_')}</select></label>
+    <div class="cur" id="cpar" role="status"></div>
     <label class="ck"><input type="checkbox" id="cdv"> Incluye devolución otro día</label>
-    <div class="two" id="cdvb" hidden><label>Día de devolución<input type="date" id="cdf" min="${td}"></label><label>Ese día haré<select id="ca2">${opt('M')}</select></label></div>
+    <div id="cdvb" hidden><div class="two"><label>Día de devolución<input type="date" id="cdf" min="${td}"></label><label>Ese día haré<select id="ca2">${opt('M')}</select></label></div><div class="cur" id="cpar2" role="status"></div></div>
     <label>Motivo (opcional)<textarea id="cmo" rows="2" maxlength="300"></textarea></label>
     ${mailSel()}
     <button class="go" type="submit">Enviar solicitud</button>
@@ -579,17 +589,31 @@ async function cambView(){
   ${isAdmin?`<h2>Historial</h2><div id="chist" class="chlist"></div>`:''}
   <p class="note">${isAdmin?'Eres administrador: puedes autorizar o rechazar las solicitudes de todos.':'Primero la acepta el compañero y después la autoriza un administrador.'} Cuando se autoriza, el cambio aparece en tu calendario con un borde verde y en la vista de los 7 turnos. Si un día ya lo habías cambiado a mano, manda tu cambio manual.</p>`;
   chMsg='';
-  const cur=()=>{const v=$('#cf').value;if(!v){$('#ccur').textContent='';return}const[y,m,d]=v.split('-').map(Number);
-    $('#ccur').innerHTML=y===YEAR?`Ese día tienes: ${cchip(code(m-1,d)||'_')} ${esc(cname(code(m-1,d)||'_'))}`:`<span class="meta">Para ver tu turno de ${y}, cambia el año arriba.</span>`};
-  $('#cf').onchange=cur;cur();
-  $('#cdv').onchange=e=>{$('#cdvb').hidden=!e.target.checked};
+  const chip=c=>`${cchip(c||'_')} ${esc(cname(c||'_'))}`;
+  const cur=()=>{const v=$('#cf').value;if(!v){$('#ccur').textContent='';return}const c=myShift(v);
+    $('#ccur').innerHTML=c===null?'<span class="meta">No hay cuadrante para ese año.</span>':`Ese día tienes: ${chip(c)}`};
+  /* con quién cambio: uid y turno (de la app o «Otro» con su turno) */
+  const who=()=>{const cu=$('#ccu').value;if(cu&&cu!=='__otro')return {uid:cu,team:US[cu]&&US[cu].team};if(cu==='__otro'&&$('#cct').value)return {uid:null,team:+$('#cct').value};return null};
+  /* lo que haces tú cada día del cambio es el turno que tiene tu compañero; devuelve el primer error o '' */
+  const upd=()=>{const w=who(),btn=$('#chf button.go');let err='';
+    const one=(f,sel,box)=>{const mine=f?myShift(f):null,his=w&&f?partnerShift(w.uid,w.team,f):null;
+      if(!f||!w||his===null){sel.disabled=false;box.innerHTML=f&&!w?`<span class="meta">${$('#ccu').value==='__otro'?'Pon su turno (1 a 7) y la app pondrá lo que tiene ese día.':'Elige con quién cambias y la app pondrá su turno.'}</span>`:'';return ''}
+      sel.value=his||'_';sel.disabled=true;const e=swapErr(mine,his,f);
+      box.innerHTML=e?`<span style="color:var(--bad)">${esc(e)}</span>`:`Tu compañero tiene ${chip(his)}: tú harás su ${esc(cname(his||'_').toLowerCase())} y él o ella tu ${esc(cname(mine||'_').toLowerCase())}.`;return e};
+    err=one($('#cf').value,$('#ca'),$('#cpar'));
+    if($('#cdv').checked){const e2=one($('#cdf').value,$('#ca2'),$('#cpar2'));err=err||e2}
+    if(btn)btn.disabled=!!err;return err};
+  $('#cf').onchange=()=>{cur();upd()};$('#cf').oninput=$('#cf').onchange;cur();
+  $('#cdv').onchange=e=>{$('#cdvb').hidden=!e.target.checked;upd()};
+  $('#cdf').onchange=upd;$('#cdf').oninput=upd;$('#cct').onchange=upd;
   (async()=>{const ids=Object.keys(US).filter(u=>u!==cloud.uid);const N=await names(ids);const sel=$('#ccu');if(!sel)return;
     ids.sort((a,b)=>(US[a].team||0)-(US[b].team||0)).forEach(u=>{const o=document.createElement('option');o.value=u;o.textContent=`${N[u]&&N[u].name||'Compañero'} · T${US[u].team||'?'}${US[u].puesto?' · '+US[u].puesto:''}`;sel.insertBefore(o,sel.lastElementChild)})})();
-  $('#ccu').onchange=e=>{$('#cotro').hidden=e.target.value!=='__otro'};
-  $('#chf').onsubmit=async e=>{e.preventDefault();const f=$('#cf').value;if(!f)return;const[y,m,d]=f.split('-').map(Number);
-    const r={f,a:$('#ca').value,team:TEAM,t:Date.now()};if(PUESTO)r.pu=PUESTO;if(y===YEAR)r.de=code(m-1,d)||'_';
+  $('#ccu').onchange=e=>{$('#cotro').hidden=e.target.value!=='__otro';upd()};upd();
+  $('#chf').onsubmit=async e=>{e.preventDefault();const f=$('#cf').value;if(!f)return;
+    {const er=upd();if(er){$('#cmsg').textContent=er;return}}
+    const r={f,a:$('#ca').value,team:TEAM,t:Date.now()};if(PUESTO)r.pu=PUESTO;{const c=myShift(f);if(c!==null)r.de=c||'_'}
     const cu=$('#ccu').value;if(cu&&cu!=='__otro'){r.cu=cu;if(US[cu]&&US[cu].team)r.ct=US[cu].team}else{const con=$('#ccon').value.trim();if(con)r.con=con;if($('#cct').value)r.ct=+$('#cct').value}
-    if($('#cdv').checked&&$('#cdf').value){r.dv=$('#cdf').value;r.a2=$('#ca2').value;const[y2,m2,d2]=r.dv.split('-').map(Number);if(y2===YEAR)r.de2=code(m2-1,d2)||'_'}
+    if($('#cdv').checked&&$('#cdf').value){r.dv=$('#cdf').value;r.a2=$('#ca2').value;const c2=myShift(r.dv);if(c2!==null)r.de2=c2||'_'}
     const mo=$('#cmo').value.trim();if(mo)r.mo=mo;
     const id='c'+Date.now().toString(36);const items={...(CH[cloud.uid]||{}),[id]:r};
     $('#chf button.go').disabled=true;const to=mailPick();let ok=false;
