@@ -1,7 +1,7 @@
 /* Código común de las tres apps. Cada index.html define window.APP = 'planta' | 'cambios' | 'personal'. */
 const APPS={
   planta:  {tabs:['planta','admin'],def:'planta',tv:[],notif:['plpend','planta'],adm:['plpend','cuentas','planta','permisos']},
-  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad','camb'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','chist','permisos']},
+  cambios: {tabs:['turnos','equipo','admin'],def:'turnos',tv:['mes','cuad'],notif:['camb','aus','avisos'],adm:['pills','cpend','cuentas','usuarios','chist','permisos']},
   personal:{tabs:['turnos','variables','nomina'],def:'turnos',tv:['mes','anio'],notif:[],adm:[]}
 };
 const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
@@ -10,7 +10,7 @@ const APP=APPS[window.APP]?window.APP:'planta',A=APPS[APP];
 (function(){
   const S=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const L=[['planta','Planta','Equipos, válvulas, croquis y teléfonos',S('<path d="M3 20V9l6 3V9l6 3V5h3v15z"/><path d="M3 20h18"/>')],
-    ['cambios','Turnos','Tu mes, los 7 turnos, cambios y vacaciones',S('<path d="M7 7h11l-3-3M17 17H6l3 3"/>')],
+    ['cambios','Turnos','Tu mes, los 7 turnos y el equipo: cambios, vacaciones, permisos y art. 13',S('<path d="M7 7h11l-3-3M17 17H6l3 3"/>')],
     ['personal','Mi espacio','Tu turno, variables y nómina',S('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5"/>')]];
   const r=document.querySelector('.ab-r');if(!r)return;
   const b=document.createElement('button');b.type='button';b.className='icb';b.id='apps';b.setAttribute('aria-label','Cambiar de app');b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');
@@ -475,18 +475,24 @@ const CODES=['M','T','N','R','I','C','V','P','_'];
 const cname=c=>c==='_'?'Libre':LEG[c]||c;
 /* estados: espera (falta que acepte el compañero) → pendiente (falta el administrador) → aprobado | rechazado */
 const ACC={},REL={},AVI={},AUS={},APA={};let apCache=null;
-const STL={espera:'Espera compañero',pendiente:'Pendiente',aprobado:'Autorizado',rechazado:'Rechazado'};
+const STL={espera:'Espera compañero',espjefe:'Espera jefe de equipo',preaprobado:'Preaprobado',pendiente:'Pendiente',aprobado:'Autorizado',rechazado:'Rechazado'};
 const accOf=(u,id)=>{const r=CH[u]&&CH[u][id];return r&&r.cu?(ACC[r.cu]&&ACC[r.cu][u+'|'+id])||null:null};
 function stOf(u,id){const a=AP[u]&&AP[u][id];if(a&&a.e)return a.e;const r=CH[u]&&CH[u][id];
   if(r&&r.cu){const c=accOf(u,id);if(!c)return 'espera';if(c.e==='no')return 'rechazado'}return 'pendiente'}
-const ausSt=(u,id)=>(APA[u]&&APA[u][id]&&APA[u][id].e)||'pendiente';
+/* Artículo 13: lo pide el trabajador → lo preaprueba el jefe de equipo de su turno (se guarda en acept/<jefe> como 'a13|uid|id') → lo autoriza un administrador */
+const isJefeDe=(uid,team)=>!!(US[uid]&&US[uid].puesto==='Jefe de Equipo'&&+US[uid].team===+team);
+function preOf(u,id){const r=AUS[u]&&AUS[u][id];if(!r)return null;for(const j in ACC){const p=ACC[j]&&ACC[j]['a13|'+u+'|'+id];if(p&&isJefeDe(j,r.team))return {...p,por:j}}return null}
+function ausSt(u,id){const a=APA[u]&&APA[u][id];if(a&&a.e)return a.e;const r=AUS[u]&&AUS[u][id];
+  if(r&&r.tipo==='A'&&r.pu!=='Jefe de Equipo'){const p=preOf(u,id);return !p?'espjefe':p.e==='no'?'rechazado':'preaprobado'}return 'pendiente'}
+/* pendiente de que decida un administrador */
+const ausAdm=(u,id)=>['pendiente','preaprobado'].includes(ausSt(u,id));
 const dkey=f=>{const[a,b,c]=f.split('-').map(Number);return a+'-'+b+'-'+c};
 function apMap(){if(apCache)return apCache;const o={},me=cloud.uid;if(!me)return o;
   for(const u in CH)for(const id in CH[u]){const r=CH[u][id];if(stOf(u,id)!=='aprobado')continue;
     if(u===me){if(r.f)o[dkey(r.f)]=r.a;if(r.dv&&r.a2)o[dkey(r.dv)]=r.a2}
     else if(r.cu===me){if(r.f&&r.de)o[dkey(r.f)]=r.de;if(r.dv&&r.de2)o[dkey(r.dv)]=r.de2}}
   const A=AUS[me]||{};for(const id in A){if(ausSt(me,id)!=='aprobado')continue;const r=A[id];if(!r.desde||!r.hasta)continue;
-    const d=new Date(r.desde+'T12:00'),e=new Date(r.hasta+'T12:00');for(let n=0;d<=e&&n<400;n++){o[d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()]=r.tipo||'V';d.setDate(d.getDate()+1)}}
+    const d=new Date(r.desde+'T12:00'),e=new Date(r.hasta+'T12:00');for(let n=0;d<=e&&n<400;n++){o[d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()]=r.tipo==='A'?(r.turno||'M'):(r.tipo||'V');d.setDate(d.getDate()+1)}}
   return apCache=o}
 function pendN(){let n=0;for(const u in CH)for(const id in CH[u]){const st=stOf(u,id);if(isAdmin&&st==='pendiente')n++;if(st==='espera'&&CH[u][id].cu===cloud.uid)n++}return n}
 function subCambios(){if(chSub||!cloud.db)return;chSub=true;
@@ -867,7 +873,7 @@ async function adminView(){
   const v=$('#view');$('#title').textContent='Administración';$('#sub').textContent='';
   if(!isAdmin){v.innerHTML='<div class="empty"><b>Comprobando permisos…</b>Esta pestaña solo está disponible para administradores.</div>';return}
   const uids=Object.keys(US);let pend=0;for(const u in CH)for(const id in CH[u])if(stOf(u,id)==='pendiente')pend++;
-  v.innerHTML=`<div class="pills" style="margin-top:0"><span class="pill"><b>${uids.length}</b> usuarios</span><span class="pill"><b>${pend}</b> cambios pendientes</span><span class="pill"><b>${(()=>{let n=0;for(const u in AUS)for(const id in AUS[u])if(ausSt(u,id)==='pendiente')n++;return n})()}</b> ausencias pendientes</span></div>
+  v.innerHTML=`<div class="pills" style="margin-top:0"><span class="pill"><b>${uids.length}</b> usuarios</span><span class="pill"><b>${pend}</b> cambios pendientes</span><span class="pill"><b>${(()=>{let n=0;for(const u in AUS)for(const id in AUS[u])if(ausAdm(u,id))n++;return n})()}</b> ausencias pendientes</span></div>
   <h2>Cambios de turno pendientes</h2><div id="cpend" class="chlist"></div>
   <h2>Cambios en Planta por validar</h2><div id="plpend" class="chlist"></div>
   <h2>Cuentas y permisos</h2><div class="box" id="nubeUsers"></div>
@@ -903,20 +909,30 @@ let eview='avisos',relAll=false,eMsg='';
 const today=()=>{const n=new Date();return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`};
 const ago=t=>{const s=(Date.now()-t)/1000;if(s<90)return 'ahora';if(s<3600)return Math.round(s/60)+' min';if(s<86400)return Math.round(s/3600)+' h';const d=new Date(t);return d.getDate()+' '+MESES[d.getMonth()].slice(0,3)};
 const canAviso=()=>isAdmin||PUESTO==='Jefe de Equipo';
-const AUSL={V:'Vacaciones',P:'Permiso / asuntos propios'};
+const AUSL={V:'Vacaciones',P:'Permiso',A:'Artículo 13'};
+const AUSV={vac:'V',perm:'P',a13:'A'},VAUS={V:'vac',P:'perm',A:'a13'};
+/* Art. 13: de lunes a viernes mañana o tarde (noches no); sábado y domingo cualquier turno */
+const a13Turnos=f=>{if(!f)return ['M','T'];const[y,m,d]=f.split('-').map(Number);const w=new Date(y,m-1,d).getDay();return w===0||w===6?['M','T','N']:['M','T']};
 function softRender(){const a=document.activeElement;if(a&&a.closest&&a.closest('#view')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
-  if(tab==='equipo')equipoView();else if(tab==='notif')notifView()}
+  if(tab==='equipo'){if(eview==='camb'&&$('#tv')){fillReqs($('#tv'),cambView);return}equipoView()}else if(tab==='notif')notifView()}
 async function saveOwn(col,obj,items,max){const ks=Object.keys(items).sort((a,b)=>(items[b].t||0)-(items[a].t||0));if(max&&ks.length>max)ks.slice(max).forEach(k=>delete items[k]);
   await cloud.db.doc(col+'/'+cloud.uid).set({items});obj[cloud.uid]=items;apCache=null}
 async function equipoView(){
   const v=$('#view');$('#title').textContent='Equipo';$('#sub').textContent='';
-  if(!cloud.db){v.innerHTML='<div class="empty"><b>Hace falta iniciar sesión</b>Los avisos y las ausencias se comparten con todo el departamento.</div>';return}
-  const pend=(()=>{let n=0;if(isAdmin)for(const u in AUS)for(const id in AUS[u])if(ausSt(u,id)==='pendiente')n++;return n})();
-  v.innerHTML=`<div class="seg"><button data-e="avisos" aria-selected="${eview==='avisos'}">Avisos</button><button data-e="aus" aria-selected="${eview==='aus'}">Vacaciones y permisos${pend?` (${pend})`:''}</button></div><div id="ev"></div>`;
+  if(!cloud.db){v.innerHTML='<div class="empty"><b>Hace falta iniciar sesión</b>Los avisos, los cambios, las vacaciones, los permisos y el artículo 13 se comparten con todo el departamento.</div>';return}
+  if(!['avisos','camb','vac','perm','a13'].includes(eview))eview='avisos';
+  const me=cloud.uid,jefe=PUESTO==='Jefe de Equipo';
+  const cnt=k=>{if(k==='avisos')return 0;if(k==='camb')return pendN();const t=AUSV[k];let n=0;
+    for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id];if((r.tipo||'V')!==t)continue;const st=ausSt(u,id);
+      if(isAdmin&&ausAdm(u,id))n++;else if(t==='A'&&jefe&&st==='espjefe'&&u!==me&&+r.team===+TEAM)n++}return n};
+  const B=[['avisos','Avisos'],['camb','Cambios'],['vac','Vacaciones'],['perm','Permisos'],['a13','Art. 13']];
+  v.innerHTML=`<div class="seg seg-scroll" role="tablist">${B.map(([k,l])=>{const n=cnt(k);return `<button data-e="${k}" aria-selected="${eview===k}">${l}${n?` (${n})`:''}</button>`}).join('')}</div><div id="ev"></div>`;
   v.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{eview=b.dataset.e;equipoView()});
+  const sb=v.querySelector('.seg [aria-selected="true"]');if(sb&&sb.scrollIntoView)sb.scrollIntoView({block:'nearest',inline:'nearest'});
   const ev=$('#ev');const msg=eMsg;eMsg='';
-  if(eview!=='aus')eview='avisos';
-  if(eview==='avisos'){
+  if(eview==='camb'){ev.innerHTML='<div id="tv"></div>';await cambView();return}
+  if(eview!=='avisos'){await ausView(ev,AUSV[eview],msg);return}
+  {
     const L=[];for(const u in AVI)for(const id in AVI[u])L.push({u,id,r:AVI[u][id]});L.sort((a,b)=>(b.r.pri==='urgente')-(a.r.pri==='urgente')||(b.r.t||0)-(a.r.t||0));
     const N=await names(L.map(x=>x.u));
     ev.innerHTML=`${canAviso()?`<form class="chf" id="avf" style="margin-top:12px"><b>Publicar aviso</b><label>Título<input id="avt" maxlength="100" required></label><label>Texto<textarea id="avx" rows="3" maxlength="1500"></textarea></label><label class="ck"><input type="checkbox" id="avu"> Urgente</label><button class="go" type="submit">Publicar aviso</button><div class="msg">${esc(msg)}</div></form>`:'<p class="note">Los avisos los publican los jefes de equipo y los administradores.</p>'}
@@ -925,28 +941,58 @@ async function equipoView(){
       it['a'+Date.now().toString(36)]={tit,txt:$('#avx').value.trim(),pri:$('#avu').checked?'urgente':'normal',pu:PUESTO,t:Date.now()};
       try{await saveOwn('avisos',AVI,it,40);eMsg='Aviso publicado.'}catch(err){eMsg='No se pudo publicar.'}document.activeElement&&document.activeElement.blur();equipoView()};
     ev.querySelectorAll('[data-adel]').forEach(b=>b.onclick=async()=>{const it={...(AVI[cloud.uid]||{})};delete it[b.dataset.adel];try{await saveOwn('avisos',AVI,it)}catch(e){}equipoView()});
-  }else{
-    const all=[];for(const u in AUS)for(const id in AUS[u])all.push({u,id,r:AUS[u][id]});all.sort((a,b)=>(b.r.t||0)-(a.r.t||0));
-    const ids=all.map(x=>x.u);all.forEach(x=>{const a=APA[x.u]&&APA[x.u][x.id];if(a&&a.por)ids.push(a.por)});const N=await names(ids);
-    const card=(x,admin)=>{const st=ausSt(x.u,x.id),a=APA[x.u]&&APA[x.u][x.id];return `<div class="req"><div class="h"><b>${esc(N[x.u]&&N[x.u].name||'Compañero')} <span class="meta">· T${esc(x.r.team)}${x.r.pu?' · '+esc(x.r.pu):''}</span></b><span class="st ${st}">${STL[st]}</span></div>
-      <div class="ln">${cchip(x.r.tipo)} ${esc(AUSL[x.r.tipo]||x.r.tipo)}: ${fdate(x.r.desde)}${x.r.hasta!==x.r.desde?' → '+fdate(x.r.hasta):''}</div>${x.r.mo?`<div class="mt">${esc(x.r.mo)}</div>`:''}
-      ${a&&a.por?`<div class="meta" style="margin-top:4px">${st==='aprobado'?'Autorizado':'Rechazado'} por ${esc(N[a.por]&&N[a.por].name||'un administrador')}</div>`:''}
-      ${admin?`<div class="btns">${st!=='aprobado'?`<button class="ok" data-aa="${esc(x.u)}|${esc(x.id)}|aprobado">Autorizar</button>`:''}${st!=='rechazado'?`<button data-aa="${esc(x.u)}|${esc(x.id)}|rechazado">Rechazar</button>`:''}</div>`:''}
-      ${!admin&&x.u===cloud.uid&&st==='pendiente'?`<div class="btns"><button data-acn="${esc(x.id)}">Cancelar solicitud</button></div>`:''}</div>`};
-    ev.innerHTML=`<form class="chf" id="auf" style="margin-top:12px"><b>Pedir vacaciones o permiso</b><label>Tipo<select id="aut"><option value="V">Vacaciones</option><option value="P">Permiso / asuntos propios</option></select></label>
-      <div class="two"><label>Desde<input type="date" id="aud" required value="${today()}"></label><label>Hasta<input type="date" id="auh" required value="${today()}"></label></div>
-      <label>Motivo (opcional)<textarea id="aum" rows="2" maxlength="300"></textarea></label><button class="go" type="submit">Enviar a autorizar</button><div class="msg">${esc(msg)}</div></form>
-      ${isAdmin?`<h2>Pendientes de autorizar</h2><div class="chlist">${all.filter(x=>ausSt(x.u,x.id)==='pendiente').map(x=>card(x,true)).join('')||'<div class="meta">No hay solicitudes pendientes.</div>'}</div>`:''}
-      <h2>Mis solicitudes</h2><div class="chlist">${all.filter(x=>x.u===cloud.uid).map(x=>card(x,false)).join('')||'<div class="meta">No has pedido vacaciones ni permisos.</div>'}</div>
-      <h2>Ausencias autorizadas del equipo</h2><div class="chlist">${all.filter(x=>ausSt(x.u,x.id)==='aprobado'&&x.r.hasta>=today()).sort((a,b)=>a.r.desde.localeCompare(b.r.desde)).map(x=>card(x,false)).join('')||'<div class="meta">Nadie tiene ausencias próximas.</div>'}</div>
-      <p class="note">Cuando se autoriza, los días salen en tu calendario como V (vacaciones) o P (permiso).</p>`;
-    $('#auf').onsubmit=async e=>{e.preventDefault();const d=$('#aud').value,h=$('#auh').value;if(!d||!h||h<d){eMsg='Revisa las fechas.';equipoView();return}
-      const it={...(AUS[cloud.uid]||{})};it['v'+Date.now().toString(36)]={tipo:$('#aut').value,desde:d,hasta:h,mo:$('#aum').value.trim(),team:TEAM,pu:PUESTO,t:Date.now()};
-      try{await saveOwn('ausencias',AUS,it,80);eMsg='Solicitud enviada. Queda pendiente de autorizar.'}catch(err){eMsg='No se pudo enviar: necesitas permiso de colaborador.'}document.activeElement&&document.activeElement.blur();equipoView()};
-    ev.querySelectorAll('[data-acn]').forEach(b=>b.onclick=async()=>{const it={...(AUS[cloud.uid]||{})};delete it[b.dataset.acn];try{await saveOwn('ausencias',AUS,it)}catch(e){}equipoView()});
-    ev.querySelectorAll('[data-aa]').forEach(b=>b.onclick=async()=>{const[u,id,e]=b.dataset.aa.split('|');const d={...(APA[u]||{}),[id]:{e,por:cloud.uid,t:Date.now()}};
-      b.disabled=true;try{await cloud.db.doc('aprobaus/'+u).set({d});APA[u]=d;apCache=null}catch(err){eMsg='No se pudo guardar la decisión.'}equipoView()});
   }
+}
+/* Vacaciones, Permisos y Artículo 13: las tres se guardan en 'ausencias' (tipo V, P o A) y las autoriza un administrador.
+   El Art. 13 además lo tiene que preaprobar antes el jefe de equipo del turno de quien lo pide. */
+async function ausView(ev,tipo,msg){
+  const me=cloud.uid,a13=tipo==='A',jefe=PUESTO==='Jefe de Equipo',T=today();
+  const all=[];for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id];if((r.tipo||'V')===tipo)all.push({u,id,r})}all.sort((a,b)=>(b.r.t||0)-(a.r.t||0));
+  const ids=all.map(x=>x.u);all.forEach(x=>{const a=APA[x.u]&&APA[x.u][x.id];if(a&&a.por)ids.push(a.por);const p=a13&&preOf(x.u,x.id);if(p)ids.push(p.por)});const N=await names(ids);
+  const nm=(u,def)=>esc(N[u]&&N[u].name||def||'Compañero');
+  const card=(x,mode)=>{const st=ausSt(x.u,x.id),a=APA[x.u]&&APA[x.u][x.id],p=a13?preOf(x.u,x.id):null,r=x.r;
+    const when=a13?`${fdate(r.desde)} · ${cchip(r.turno||'M')} ${esc(cname(r.turno||'M'))}`:`${cchip(tipo)} ${fdate(r.desde)}${r.hasta!==r.desde?' → '+fdate(r.hasta):''}`;
+    return `<div class="req"><div class="h"><b>${nm(x.u)} <span class="meta">· T${esc(r.team)}${r.pu?' · '+esc(r.pu):''}</span></b><span class="st ${st}">${STL[st]}</span></div>
+    <div class="ln">${when}</div>${r.mo?`<div class="mt">${esc(r.mo)}</div>`:''}
+    ${p?`<div class="meta" style="margin-top:4px">${p.e==='no'?'Rechazado':'Preaprobado'} por ${nm(p.por,'el jefe de equipo')} (jefe de equipo)</div>`:''}
+    ${a&&a.por?`<div class="meta" style="margin-top:4px">${st==='aprobado'?'Autorizado':'Rechazado'} por ${nm(a.por,'un administrador')}</div>`:''}
+    ${mode==='jefe'?`<div class="btns"><button class="ok" data-pre="${esc(x.u)}|${esc(x.id)}|si">Preaprobar</button><button data-pre="${esc(x.u)}|${esc(x.id)}|no">Rechazar</button></div>`:''}
+    ${mode==='admin'?`<div class="btns">${st!=='aprobado'?`<button class="ok" data-aa="${esc(x.u)}|${esc(x.id)}|aprobado">Autorizar</button>`:''}${st!=='rechazado'?`<button data-aa="${esc(x.u)}|${esc(x.id)}|rechazado">Rechazar</button>`:''}</div>`:''}
+    ${mode==='mine'&&['pendiente','espjefe','preaprobado'].includes(st)?`<div class="btns"><button data-acn="${esc(x.id)}">Cancelar solicitud</button></div>`:''}</div>`};
+  const list=(l,mode,empty)=>l.map(x=>card(x,mode)).join('')||`<div class="meta">${empty}</div>`;
+  const form=a13?`<form class="chf" id="auf" style="margin-top:12px"><b>Pedir un día por el artículo 13</b>
+      <label>Día<input type="date" id="aud" required min="${T}" value="${T}"></label>
+      <label>Turno<select id="aut"></select></label><div class="meta" id="a13h"></div>
+      <label>Motivo (opcional)<textarea id="aum" rows="2" maxlength="300"></textarea></label>
+      <button class="go" type="submit">Enviar al jefe de equipo</button><div class="msg">${esc(msg)}</div></form>`
+    :`<form class="chf" id="auf" style="margin-top:12px"><b>${tipo==='V'?'Pedir vacaciones':'Pedir un permiso'}</b>
+      <div class="two"><label>Desde<input type="date" id="aud" required value="${T}"></label><label>Hasta<input type="date" id="auh" required value="${T}"></label></div>
+      <label>${tipo==='P'?'Tipo de permiso o motivo':'Motivo (opcional)'}<textarea id="aum" rows="2" maxlength="300" ${tipo==='P'?'placeholder="Asuntos propios, médico, matrimonio, mudanza…"':''}></textarea></label>
+      <button class="go" type="submit">Enviar a autorizar</button><div class="msg">${esc(msg)}</div></form>`;
+  const word=tipo==='V'?'vacaciones':tipo==='P'?'permisos':'días por el artículo 13';
+  const ok=all.filter(x=>ausSt(x.u,x.id)==='aprobado'&&(x.r.hasta||x.r.desde)>=T).sort((a,b)=>a.r.desde.localeCompare(b.r.desde));
+  ev.innerHTML=form
+    +(a13&&jefe?`<h2>Pendientes de preaprobar · turno ${TEAM}</h2><div class="chlist">${list(all.filter(x=>x.u!==me&&+x.r.team===+TEAM&&ausSt(x.u,x.id)==='espjefe'),'jefe','No hay solicitudes de tu turno pendientes.')}</div>`:'')
+    +(isAdmin?`<h2>Pendientes de autorizar</h2><div class="chlist">${list(all.filter(x=>ausAdm(x.u,x.id)),'admin',a13?'No hay solicitudes preaprobadas pendientes.':'No hay solicitudes pendientes.')}</div>`:'')
+    +`<h2>Mis solicitudes</h2><div class="chlist">${list(all.filter(x=>x.u===me),'mine',`No has pedido ${word}.`)}</div>
+    <h2>${a13?'Artículo 13 autorizados del equipo':tipo==='V'?'Vacaciones autorizadas del equipo':'Permisos autorizados del equipo'}</h2><div class="chlist">${list(ok,'ver','No hay nada próximo.')}</div>
+    <p class="note">${a13?'De lunes a viernes puedes pedir mañana o tarde (las noches no); el fin de semana, cualquier turno. Primero lo preaprueba el jefe de equipo de tu turno y después lo autoriza un administrador. Cuando se autoriza, ese turno sale en tu calendario.':`Cuando se autoriza, los días salen en tu calendario como ${tipo} (${tipo==='V'?'vacaciones':'permiso'}).`}</p>`;
+  if(a13){const upd=()=>{const ts=a13Turnos($('#aud').value),s=$('#aut'),cur=s.value;
+      s.innerHTML=ts.map(c=>`<option value="${c}" ${c===cur?'selected':''}>${LEG[c]}</option>`).join('');
+      $('#a13h').textContent=$('#aud').value?(ts.length===3?'Fin de semana: mañana, tarde o noche.':'De lunes a viernes: solo mañana o tarde.'):''};
+    $('#aud').onchange=upd;$('#aud').oninput=upd;upd()}
+  $('#auf').onsubmit=async e=>{e.preventDefault();const d=$('#aud').value,h=a13?d:$('#auh').value;
+    if(!d||!h||h<d){eMsg='Revisa las fechas.';equipoView();return}
+    const r={tipo,desde:d,hasta:h,mo:$('#aum').value.trim(),team:TEAM,pu:PUESTO,t:Date.now()};
+    if(a13){r.turno=$('#aut').value;if(!a13Turnos(d).includes(r.turno)){eMsg='Ese turno no se puede pedir ese día: de lunes a viernes, solo mañana o tarde.';equipoView();return}}
+    const it={...(AUS[me]||{})};it[(a13?'a':'v')+Date.now().toString(36)]=r;
+    try{await saveOwn('ausencias',AUS,it,80);eMsg=a13?(jefe?'Solicitud enviada. Como eres jefe de equipo, pasa directamente a autorizar.':'Solicitud enviada. Ahora la tiene que preaprobar el jefe de equipo de tu turno.'):'Solicitud enviada. Queda pendiente de autorizar.'}
+    catch(err){eMsg='No se pudo enviar: necesitas permiso de colaborador.'}document.activeElement&&document.activeElement.blur();equipoView()};
+  ev.querySelectorAll('[data-acn]').forEach(b=>b.onclick=async()=>{const it={...(AUS[me]||{})};delete it[b.dataset.acn];try{await saveOwn('ausencias',AUS,it)}catch(e){}equipoView()});
+  ev.querySelectorAll('[data-aa]').forEach(b=>b.onclick=async()=>{const[u,id,e]=b.dataset.aa.split('|');const d={...(APA[u]||{}),[id]:{e,por:me,t:Date.now()}};
+    b.disabled=true;try{await cloud.db.doc('aprobaus/'+u).set({d});APA[u]=d;apCache=null}catch(err){eMsg='No se pudo guardar la decisión.'}equipoView()});
+  ev.querySelectorAll('[data-pre]').forEach(b=>b.onclick=async()=>{const[u,id,e]=b.dataset.pre.split('|');const d={...(ACC[me]||{}),['a13|'+u+'|'+id]:{e,t:Date.now()}};
+    b.disabled=true;try{await cloud.db.doc('acept/'+me).set({d});ACC[me]=d;apCache=null}catch(err){eMsg='No se pudo guardar tu decisión.'}equipoView()});
 }
 
 /* ============ NOTIFICACIONES (calculadas a partir de los datos compartidos) ============ */
@@ -956,9 +1002,12 @@ function notifs(){const me=cloud.uid,L=[];if(!me)return L;
     if(u===me&&r.cu){const c=accOf(u,id);if(c)L.push({t:c.t,who:r.cu,txt:`${c.e==='si'?'ha aceptado':'ha rechazado'} tu cambio del ${fdate(r.f)}`,go:'camb'})}
     const a=AP[u]&&AP[u][id];if(a&&a.t&&(u===me||r.cu===me))L.push({t:a.t,who:a.por,txt:`${a.e==='aprobado'?'ha autorizado':'ha rechazado'} el cambio del ${fdate(r.f)}`,go:'camb'});
     if(isAdmin&&st==='pendiente')L.push({t:r.t,who:u,txt:`pide autorizar un cambio para el ${fdate(r.f)}`,go:'camb',act:1})}
-  for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id],a=APA[u]&&APA[u][id];
-    if(u===me&&a&&a.t)L.push({t:a.t,who:a.por,txt:`${a.e==='aprobado'?'ha autorizado':'ha rechazado'} tus ${(AUSL[r.tipo]||'').toLowerCase()} del ${fdate(r.desde)}`,go:'aus'});
-    if(isAdmin&&!a)L.push({t:r.t,who:u,txt:`pide ${(AUSL[r.tipo]||'ausencia').toLowerCase()} del ${fdate(r.desde)}`,go:'aus',act:1})}
+  for(const u in AUS)for(const id in AUS[u]){const r=AUS[u][id],a=APA[u]&&APA[u][id],ev=VAUS[r.tipo||'V']||'vac',qu=r.tipo==='A'?'el artículo 13':r.tipo==='P'?'el permiso':'las vacaciones';
+    if(u===me&&a&&a.t)L.push({t:a.t,who:a.por,txt:`${a.e==='aprobado'?'ha autorizado':'ha rechazado'} ${qu} del ${fdate(r.desde)}`,go:'aus',ev});
+    if(r.tipo==='A'){const p=preOf(u,id);
+      if(u===me&&p&&!a)L.push({t:p.t,who:p.por,txt:`${p.e==='no'?'ha rechazado':'ha preaprobado'} tu artículo 13 del ${fdate(r.desde)}`,go:'aus',ev});
+      if(u!==me&&PUESTO==='Jefe de Equipo'&&+r.team===+TEAM&&ausSt(u,id)==='espjefe')L.push({t:r.t,who:u,txt:`pide preaprobar el artículo 13 del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
+    if(isAdmin&&!a&&ausAdm(u,id))L.push({t:r.tipo==='A'&&preOf(u,id)?preOf(u,id).t:r.t,who:u,txt:`pide ${r.tipo==='A'?'el artículo 13':r.tipo==='P'?'un permiso':'vacaciones'} del ${fdate(r.desde)}`,go:'aus',ev,act:1})}
   for(const u in AVI)for(const id in AVI[u]){if(u===me)continue;const r=AVI[u][id];L.push({t:r.t,who:u,txt:`ha publicado un aviso${r.pri==='urgente'?' urgente':''}: ${r.tit}`,go:'avisos'})}
   for(const u in PRO){const ids=PRO[u].ids||{};for(const id in ids){const a=APL[u]&&APL[u][id],it=PROD[u]&&PROD[u][id],nm=it?' ('+it.k+')':'';
     if(isAdmin&&!a)L.push({t:ids[id],who:u,txt:`propone un cambio en Planta${nm}`,go:'plpend',act:1});
@@ -968,7 +1017,7 @@ function updBell(){const b=$('#bn');if(!b)return;const seen=store.get('nseen',0)
 async function notifView(){const v=$('#view');$('#title').textContent='Notificaciones';$('#sub').textContent='';
   const L=notifs(),seen=store.get('nseen',0);const N=await names(L.map(x=>x.who).filter(Boolean));
   v.innerHTML=`<div class="chlist">${L.map((x,i)=>`<button class="req nrow ${x.t>seen?'new':''}" data-n="${i}"><div class="h"><b>${esc(N[x.who]&&N[x.who].name||'Alguien')}</b><span class="meta">${ago(x.t)}</span></div><div class="ln">${esc(x.txt)}</div></button>`).join('')||'<div class="empty"><b>Sin notificaciones</b>Aquí verás cuando te pidan un cambio, te lo autoricen o se publique un aviso.</div>'}</div>`;
-  v.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.n];if(x.go==='plpend'){go('admin');setTimeout(()=>$('#plpend')&&$('#plpend').scrollIntoView(),300)}else if(x.go==='planta')go('planta');else if(['avisos','aus'].includes(x.go)){eview=x.go;go('equipo')}else if(x.go==='camb'){tview='camb';go('turnos')}});
+  v.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.n];if(x.go==='plpend'){go('admin');setTimeout(()=>$('#plpend')&&$('#plpend').scrollIntoView(),300)}else if(x.go==='planta')go('planta');else if(['avisos','aus','camb'].includes(x.go)){eview=x.ev||x.go;go('equipo')}});
   store.set('nseen',Date.now());updBell()}
 
 /* ============ PERFIL (entrada) ============ */

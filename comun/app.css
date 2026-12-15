@@ -581,3 +581,10 @@ body.noscroll{overflow:hidden}
 .fbig button{display:block;width:100%;padding:0;border:0;background:#fff;cursor:zoom-in}
 .fbig img{display:block;width:100%;max-height:62vh;object-fit:contain}
 @media (min-width:900px){.fbigs{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}}
+
+/* Equipo: 5 pestañas que caben en el móvil deslizando */
+.seg.seg-scroll{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.seg.seg-scroll::-webkit-scrollbar{display:none}
+.seg.seg-scroll button{flex:1 0 auto;white-space:nowrap;padding-inline:12px}
+.st.espjefe{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.st.preaprobado{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--pri,var(--accent))}
