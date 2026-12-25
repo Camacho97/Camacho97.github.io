@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>Operación · C.N. Vandellòs II</title>
+<link rel="icon" type="image/png" href="icons/icon-192.png"><meta name="theme-color" content="#081425">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Operación">
+<script>try{document.documentElement.dataset.ui=localStorage.getItem('ui')||'dark'}catch(e){document.documentElement.dataset.ui='dark'}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Code+Pro:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="comun/app.css">
+<style>
+.hub{width:100%;max-width:560px;margin:0 auto;padding:max(32px,env(safe-area-inset-top)) 18px 32px}
+.hub h1{font:700 1.6rem var(--disp);margin:0 0 4px}.hub p.s{color:var(--muted);margin:0 0 24px}
+.hub a.app{display:flex;gap:16px;align-items:center;text-decoration:none;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:12px}
+.hub a.app:hover,.hub a.app:focus-visible{border-color:var(--pri);outline:none}
+.hub a.app i{flex:none;width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:var(--accent)}
+.hub a.app svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hub a.app b{display:block;font-size:1.08rem}.hub a.app span{color:var(--muted);font-size:.92rem}
+.hub .n{color:var(--muted);font-size:.85rem;margin-top:20px}
+.hub .out,#cuenta .out{margin-top:16px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:8px 14px;cursor:pointer;font:inherit}
+[hidden]{display:none!important}
+#view,#cuenta{max-width:560px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 16px}
+</style></head><body>
+<main id="view"></main>
+<main class="hub" id="hub" hidden>
+<h1>Operación</h1><p class="s">C.N. Vandellòs II · elige una app. Las tres usan la misma cuenta.</p>
+<a class="app" href="planta/"><i><svg viewBox="0 0 24 24"><path d="M3 20V9l6 3V9l6 3V5h3v15z"/><path d="M3 20h18"/></svg></i><div><b>Planta</b><span>Equipos eléctricos, válvulas, croquis y teléfonos.</span></div></a>
+<a class="app" href="cambios/"><i><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></i><div><b>Turnos</b><span>Tu calendario del mes y los 7 turnos. En Equipo: avisos, cambios de turno, vacaciones, permisos y artículo 13.</span></div></a>
+<a class="app" href="personal/"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5"/></svg></i><div><b>Mi espacio</b><span>Tu turno, tus variables y tu nómina.</span></div></a>
+<div class="chf" id="sinapps" hidden><b>Todavía no tienes acceso a ninguna app</b><div class="meta" style="margin-top:6px">Un administrador tiene que darte acceso a Planta, Turnos o Mi espacio. Cuando lo haga, vuelve a abrir esta página.</div><button class="out" type="button" onclick="location.reload()">Comprobar de nuevo</button></div>
+<p class="n">Para tenerla como app en el móvil, abre esta página de inicio en Safari y usa Compartir → «Añadir a pantalla de inicio». Con ese único icono entras en las tres.</p>
+<button class="out" type="button" id="cta">Cuenta</button> <button class="out" type="button" id="out">Cerrar sesión</button>
+</main>
+<main id="cuenta" hidden><button class="out" type="button" id="ctaback">← Volver</button><div id="ctabox"></div></main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="comun/nube.js"></script>
+<script>
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
+NUBE.gate().then(ok=>{if(!ok)return;document.getElementById('view').hidden=true;document.getElementById('hub').hidden=false;document.getElementById('out').onclick=()=>NUBE.logout();
+  const hub=document.getElementById('hub'),cu=document.getElementById('cuenta');document.getElementById('cta').onclick=()=>{hub.hidden=true;cu.hidden=false;NUBE.cuentaUI(document.getElementById('ctabox'));scrollTo(0,0)};document.getElementById('ctaback').onclick=()=>{cu.hidden=true;hub.hidden=false};
+  let n=0;document.querySelectorAll('#hub a.app').forEach(a=>{const k=a.getAttribute('href').replace('/','');const si=NUBE.tieneApp(k);a.hidden=!si;if(si)n++});
+  document.getElementById('sinapps').hidden=n>0});
+</script>
+</body></html>
