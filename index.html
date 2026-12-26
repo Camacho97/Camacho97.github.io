@@ -85,7 +85,7 @@ function pinta(){const n=new Date(),h=n.getHours(),nom=NUBE.nombre();
   const sem=[];for(let i=0;i<7;i++){const x=masD(n,i),k=de(x);if(k===undefined)break;sem.push(`<span class="${i?'':'ya'}">${i?'DLMXJVS'[x.getDay()]+' '+x.getDate():'Hoy'}${chip(k)}</span>`)}
   $('turno').href=app+'/';$('turno').innerHTML=`<div class="t-a">${chip(c)}<div><small>${anoche?'Ahora mismo':'Hoy'}${D.team?' · Turno '+D.team:''}</small><b>${t[0]}${t[1]?` · <span>${anoche?'hasta las 06:00':t[1].replace(/ /g,'')}</span>`:''}</b>${sig?`<p>Próximo turno: ${sig}</p>`:''}</div></div><div class="t-s">${sem.join('')}</div>`}
 NUBE.gate().then(ok=>{if(!ok)return;$('view').hidden=true;$('hub').hidden=false;
-  const hub=$('hub'),cu=$('cuenta');$('cta').onclick=()=>{hub.hidden=true;cu.hidden=false;NUBE.cuentaUI($('ctabox'));scrollTo(0,0)};$('ctaback').onclick=()=>{cu.hidden=true;hub.hidden=false;scrollTo(0,0)};
+  const hub=$('hub'),cu=$('cuenta');$('cta').onclick=()=>{hub.hidden=true;cu.hidden=false;NUBE.cuentaUI($('ctabox'),1);scrollTo(0,0)};$('ctaback').onclick=()=>{cu.hidden=true;hub.hidden=false;scrollTo(0,0)};
   $('tema').onclick=()=>{const u=document.documentElement.dataset.ui==='dark'?'light':'dark';document.documentElement.dataset.ui=u;try{localStorage.setItem('ui',u)}catch(e){}};
   let n=0;document.querySelectorAll('#hub a.app').forEach(a=>{const si=NUBE.tieneApp(a.getAttribute('href').replace('/',''));a.hidden=!si;if(si)n++});$('sinapps').hidden=n>0;
   pinta();addEventListener('pageshow',pinta);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pinta()});setInterval(pinta,60000);
