@@ -71,7 +71,7 @@ body{padding:0;margin:0}
 <main id="cuenta" hidden><button class="out" type="button" id="ctaback">← Volver</button><div id="ctabox"></div></main>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="comun/nube.js"></script>
+<script src="comun/nube.js"></script><script src="comun/mudanza.js" defer></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
 const $=i=>document.getElementById(i),NOMT={M:['Mañana','06:00 – 14:00'],T:['Tarde','14:00 – 22:00'],N:['Noche','22:00 – 06:00'],R:['De retén',''],I:['Jornada intensiva',''],J:['Jornada continuada',''],H:['Horario partido',''],C:['Compensación',''],F:['Formación',''],V:['Vacaciones',''],P:['Permiso',''],'':['Día libre','']};
@@ -88,7 +88,6 @@ NUBE.gate().then(ok=>{if(!ok)return;$('view').hidden=true;$('hub').hidden=false;
   const hub=$('hub'),cu=$('cuenta');$('cta').onclick=()=>{hub.hidden=true;cu.hidden=false;NUBE.cuentaUI($('ctabox'),1);scrollTo(0,0)};$('ctaback').onclick=()=>{cu.hidden=true;hub.hidden=false;scrollTo(0,0)};
   $('tema').onclick=()=>{const u=document.documentElement.dataset.ui==='dark'?'light':'dark';document.documentElement.dataset.ui=u;try{localStorage.setItem('ui',u)}catch(e){}};
   let n=0;document.querySelectorAll('#hub a.app').forEach(a=>{const si=NUBE.tieneApp(a.getAttribute('href').replace('/',''));a.hidden=!si;if(si)n++});$('sinapps').hidden=n>0;
-  pinta();addEventListener('pageshow',pinta);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pinta()});setInterval(pinta,60000);
-  const ua=navigator.userAgent,ios=/iPhone|iPad/.test(ua);if((ios||/Android/.test(ua))&&!matchMedia('(display-mode:standalone)').matches&&!navigator.standalone){$('instala').hidden=false;$('instala').textContent=ios?'Para tenerla como app: ábrela en Safari, pulsa Compartir y «Añadir a pantalla de inicio».':'Para tenerla como app: abre el menú ⋮ del navegador y pulsa «Añadir a pantalla de inicio».'}});
+  pinta();addEventListener('pageshow',pinta);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pinta()});setInterval(pinta,60000);});
 </script>
 </body></html>
